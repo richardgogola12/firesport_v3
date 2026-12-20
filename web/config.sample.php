@@ -32,6 +32,9 @@ return [
         'cron_key' => '',
     ],
 
+    // Povoliť verejnú registráciu nových používateľov
+    'registration' => true,
+
     'timezone' => 'Europe/Bratislava',
     'debug' => false,
 ];

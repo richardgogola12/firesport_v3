@@ -167,6 +167,66 @@ function current_user(): ?array
     return $user;
 }
 
+/** Môže aktuálny používateľ upravovať udalosť? (autor alebo administrátor) */
+function can_edit_event(int $eventId): bool
+{
+    $u = current_user();
+    if (!$u) return false;
+    if ($u['role'] === 'admin') return true;
+    $owner = q('SELECT created_by FROM ' . t('events') . ' WHERE id=?', [$eventId])->fetchColumn();
+    return $owner !== false && (int)$owner === (int)$u['id'];
+}
+
+function client_ip(): string
+{
+    return substr((string)($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0'), 0, 45);
+}
+
+/** Obmedzenie počtu pokusov (prihlásenie, registrácia) – vráti true ak je limit prekročený */
+function rate_limited(string $kind, int $maxPerIp, int $minutes, string $username = '', int $maxPerUser = 0): bool
+{
+    try {
+        q('DELETE FROM ' . t('login_attempts') . ' WHERE created_at < NOW() - INTERVAL 1 DAY');
+        $n = (int)q('SELECT COUNT(*) FROM ' . t('login_attempts') . ' WHERE ip=? AND kind=? AND created_at > NOW() - INTERVAL ' . (int)$minutes . ' MINUTE', [client_ip(), $kind])->fetchColumn();
+        if ($n >= $maxPerIp) return true;
+        if ($username !== '' && $maxPerUser > 0) {
+            $n = (int)q('SELECT COUNT(*) FROM ' . t('login_attempts') . ' WHERE username=? AND kind=? AND created_at > NOW() - INTERVAL ' . (int)$minutes . ' MINUTE', [$username, $kind])->fetchColumn();
+            if ($n >= $maxPerUser) return true;
+        }
+    } catch (Throwable $e) {
+    }
+    return false;
+}
+
+function rate_hit(string $kind, string $username = ''): void
+{
+    try {
+        q('INSERT INTO ' . t('login_attempts') . ' (ip, username, kind) VALUES (?,?,?)', [client_ip(), mb_substr($username, 0, 64), $kind]);
+    } catch (Throwable $e) {
+    }
+}
+
+function rate_clear(string $kind, string $username): void
+{
+    try {
+        q('DELETE FROM ' . t('login_attempts') . ' WHERE kind=? AND (username=? OR ip=?)', [$kind, $username, client_ip()]);
+    } catch (Throwable $e) {
+    }
+}
+
+/** Bezpečnostné HTTP hlavičky */
+function send_security_headers(bool $allowFraming = false): void
+{
+    if (headers_sent()) return;
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: same-origin');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+    $fa = $allowFraming ? '*' : "'self'";
+    if (!$allowFraming) header('X-Frame-Options: SAMEORIGIN');
+    header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors $fa");
+    if (is_https()) header('Strict-Transport-Security: max-age=15552000');
+}
+
 function is_admin(): bool
 {
     $u = current_user();

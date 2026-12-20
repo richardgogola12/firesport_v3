@@ -8,20 +8,20 @@ page_header('Liga', 'league');
 ?>
 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
   <h3 class="mb-0 me-auto"><i class="bi bi-trophy-fill text-warning"></i> Ligová tabuľka</h3>
-  <form class="no-print" method="get"><select name="season" class="form-select" onchange="this.form.submit()">
+  <form class="no-print" method="get"><select name="season" class="form-select" data-autosubmit>
     <?php foreach ($seasons as $s): ?><option value="<?= (int)$s['id'] ?>" <?= $s['id'] == $sid ? 'selected' : '' ?>><?= h($s['text']) ?></option><?php endforeach; ?>
   </select></form>
-  <button class="btn btn-outline-dark no-print" onclick="window.print()"><i class="bi bi-printer"></i></button>
+  <button class="btn btn-outline-dark no-print" data-print><i class="bi bi-printer"></i></button>
 </div>
 <?php if (!$st['season']): ?>
   <div class="alert alert-light">Zatiaľ nie je vytvorený žiadny ligový ročník.</div>
 <?php else: ?>
   <?php foreach ($st['groups'] as $g): if (!$g['teams']) continue; ?>
   <div class="card shadow-sm mb-3 results-group"><div class="card-body p-2 p-sm-3">
-    <h5><?= h($g['sex_name']) ?> · <?= h($g['categ_name']) ?></h5>
+    <div class="group-title"><span class="dot"></span><?= h($g['sex_name']) ?> · <?= h($g['categ_name']) ?></div>
     <div class="table-responsive">
-    <table class="table table-sm table-striped align-middle mb-0">
-      <thead class="table-light"><tr>
+    <table class="table table-sm table-striped table-results align-middle mb-0">
+      <thead><tr>
         <th class="text-center">Por.</th><th>Družstvo</th>
         <?php foreach ($st['events'] as $i => $e): ?>
           <th class="text-center small" title="<?= h($e['name1'] . ' ' . $e['name2']) ?>"><a href="results.php?id=<?= (int)$e['id'] ?>" class="text-reset"><?= $i + 1 ?>. kolo<br><span class="text-muted fw-normal"><?= h(date('j.n.', strtotime($e['event_date']))) ?></span></a></th>
@@ -32,7 +32,7 @@ page_header('Liga', 'league');
       <tbody>
       <?php foreach ($g['teams'] as $tm): ?>
         <tr>
-          <td class="text-center"><span class="place-badge"><?= (int)$tm['rank'] ?>.</span></td>
+          <td class="text-center"><span class="place-badge place-<?= (int)$tm['rank'] ?>"><?= (int)$tm['rank'] ?></span></td>
           <td class="fw-semibold"><?= h($tm['team']) ?></td>
           <?php foreach ($st['events'] as $e): $pe = $tm['per_event'][$e['id']] ?? null; ?>
             <td class="text-center">
@@ -54,4 +54,4 @@ page_header('Liga', 'league');
   <?php if (!array_filter($st['groups'], fn($g) => $g['teams'])): ?><div class="alert alert-light">V tomto ročníku zatiaľ nie sú ligové výsledky.</div><?php endif; ?>
   <div class="small text-muted">Pri rovnosti bodov rozhoduje väčší počet 1. miest, potom 2. miest, atď.</div>
 <?php endif; ?>
-<?php page_footer();
+<?php page_footer([], "$('[data-autosubmit]').on('change', function () { this.form.submit(); });");

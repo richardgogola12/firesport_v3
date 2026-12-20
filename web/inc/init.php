@@ -4,7 +4,5 @@ require __DIR__ . '/results.php';
 require __DIR__ . '/entities.php';
 require __DIR__ . '/layout.php';
 session_start_isolated();
-// automatické DB migrácie po aktualizácii (lacná kontrola jednej hodnoty)
-if (empty($CONFIG['_missing']) && schema_version() < schema_latest()) {
-    try { schema_migrate(); } catch (Throwable $e) { error_log('[firesport_v3] migrate: ' . $e->getMessage()); }
-}
+send_security_headers(in_array(basename($_SERVER['SCRIPT_NAME'] ?? ''), ['live.php'], true));
+auto_migrate();

@@ -1,16 +1,24 @@
 /* Live tabuľka (mriežka štvorcov, predvolene 6×5) */
 window.FSLive = (function () {
   'use strict';
-  let P, data = null, cfg = null, page = 0, pages = [], lastStamp = '', rotTimer = null, refTimer = null, flags = [];
+  const THEMES = {
+    dark: { bg: '#0f172a', cell: '#1e293b', text: '#ffffff', muted: '#94a3b8', accent: '#f59e0b', head1: '#7f1d1d', head2: '#b91c1c', place: '#fbbf24' },
+    light: { bg: '#eef2f7', cell: '#ffffff', text: '#0f172a', muted: '#64748b', accent: '#f59e0b', head1: '#1e293b', head2: '#334155', place: '#c81e1e' },
+    fire: { bg: '#1a0505', cell: '#3a0d0d', text: '#ffffff', muted: '#fca5a5', accent: '#fbbf24', head1: '#7f1d1d', head2: '#ea580c', place: '#fde047' },
+    blue: { bg: '#06122b', cell: '#0f2557', text: '#ffffff', muted: '#93c5fd', accent: '#38bdf8', head1: '#1e3a8a', head2: '#2563eb', place: '#7dd3fc' },
+    green: { bg: '#052e16', cell: '#14532d', text: '#ffffff', muted: '#86efac', accent: '#facc15', head1: '#14532d', head2: '#16a34a', place: '#fde047' },
+  };
+  const FLAG_ICON = { OK: 'check-circle-fill', D: 'x-octagon-fill', NP: 'exclamation-triangle-fill', 'N/A': 'hourglass-split' };
+  let P, data = null, serverCfg = null, cfg = null, page = 0, pages = [], lastStamp = '', rotTimer = null, refTimer = null, flags = [];
   const qs = new URLSearchParams(location.search);
-  const LOCAL_KEYS = ['cols', 'rows', 'mode', 'group', 'refresh', 'rotate', 'font', 'title'];
+  const esc = FS.esc, ft = FS.fmtTime;
 
-  function effectiveCfg(server) {
-    const c = JSON.parse(JSON.stringify(server));
-    LOCAL_KEYS.forEach(k => { if (qs.has(k)) c[k] = ['cols', 'rows', 'refresh', 'rotate', 'font'].includes(k) ? Number(qs.get(k)) : qs.get(k); });
-    if (qs.has('show')) { const s = qs.get('show').split(','); Object.keys(c.show).forEach(k => c.show[k] = s.includes(k)); }
-    return c;
+  function localOverride() {
+    if (!qs.has('cfg')) return null;
+    try { return JSON.parse(decodeURIComponent(escape(atob(qs.get('cfg').replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return null; }
   }
+  const merge = (a, b) => { const o = JSON.parse(JSON.stringify(a)); if (b) Object.keys(b).forEach(k => { o[k] = (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k])) ? Object.assign({}, o[k], b[k]) : b[k]; }); return o; };
+  const isMobile = () => cfg.mobileAuto && window.innerWidth < 768;
 
   async function load() {
     try {
@@ -18,16 +26,35 @@ window.FSLive = (function () {
       if (j.stamp === lastStamp && cfg) return;
       lastStamp = j.stamp;
       data = j;
-      const prevCfg = JSON.stringify(cfg);
-      cfg = effectiveCfg(j.config);
-      if (JSON.stringify(cfg) !== prevCfg) { fillCfgForm(); restartTimers(); }
+      const prev = JSON.stringify(cfg);
+      serverCfg = j.config;
+      // počas úprav nastavení neprepisuj rozpracovaný náhľad
+      if (!cfg || !document.getElementById('cfg').classList.contains('show')) cfg = merge(serverCfg, localOverride());
+      if (JSON.stringify(cfg) !== prev) { applyLook(); fillCfgForm(); restartTimers(); }
       buildPages();
       render();
     } catch (e) { console.error(e); }
   }
 
+  function colors() { return cfg.theme === 'custom' ? cfg.colors : (THEMES[cfg.theme] || THEMES.dark); }
+
+  function applyLook() {
+    const c = colors(), root = document.documentElement.style;
+    root.setProperty('--lv-bg', c.bg); root.setProperty('--lv-cell', c.cell); root.setProperty('--lv-text', c.text);
+    root.setProperty('--lv-muted', c.muted); root.setProperty('--lv-accent', c.accent); root.setProperty('--lv-h1', c.head1);
+    root.setProperty('--lv-h2', c.head2); root.setProperty('--lv-place', c.place);
+    root.setProperty('--lv-radius', cfg.radius + 'px'); root.setProperty('--lv-gap', cfg.gap + 'px');
+    document.getElementById('lv').style.setProperty('--fs', (cfg.font || 100) / 100);
+    document.getElementById('lvHead').style.display = cfg.show.header ? '' : 'none';
+    document.getElementById('lvClock').style.display = cfg.show.clock ? '' : 'none';
+    document.getElementById('lvTicker').style.display = cfg.show.ticker ? '' : 'none';
+  }
+
+  const gkey = (r) => (r.sex_type_id || 0) + '-' + (r.categ_type_id || 0);
+
   function buildPages() {
-    const per = cfg.cols * cfg.rows;
+    const mobile = isMobile();
+    const per = mobile ? 9999 : cfg.cols * cfg.rows;
     pages = [];
     const groups = data.groups;
     const push = (title, items) => {
@@ -35,102 +62,159 @@ window.FSLive = (function () {
       for (let i = 0; i < items.length; i += per) pages.push({ title, items: items.slice(i, i + per) });
     };
     if (cfg.mode === 'start') {
-      let list = data.start_list;
-      if (cfg.group !== 'all' && cfg.group !== 'rotate') list = list.filter(r => ((r.sex_type_id || 0) + '-' + (r.categ_type_id || 0)) === cfg.group);
-      if (cfg.group === 'rotate') groups.forEach(g => push(g.sex_name + ' – ' + g.categ_name, data.start_list.filter(r => r.is_competitive && ((r.sex_type_id || 0) + '-' + (r.categ_type_id || 0)) === g.key)));
-      else push('Štartová listina', list);
+      if (cfg.group === 'rotate') groups.forEach(g => push(g.sex_name + ' – ' + g.categ_name, data.start_list.filter(r => r.is_competitive && gkey(r) === g.key)));
+      else if (cfg.group === 'all') push('Štartová listina', data.start_list);
+      else { const g = groups.find(x => x.key === cfg.group); push(g ? g.sex_name + ' – ' + g.categ_name : '', data.start_list.filter(r => gkey(r) === cfg.group)); }
+    } else if (cfg.group === 'rotate' || cfg.group === 'all') {
+      groups.forEach(g => push(g.sex_name + ' – ' + g.categ_name, g.rows));
+      if (mobile) { const all = pages.flatMap(p => p.items.map(it => Object.assign({ _grp: p.title }, it))); pages = [{ title: 'Všetky kategórie', items: all }]; }
     } else {
-      if (cfg.group === 'all') {
-        groups.forEach(g => push(g.sex_name + ' – ' + g.categ_name, g.rows));
-      } else if (cfg.group === 'rotate') {
-        groups.forEach(g => push(g.sex_name + ' – ' + g.categ_name, g.rows));
-      } else {
-        const g = groups.find(x => x.key === cfg.group);
-        push(g ? g.sex_name + ' – ' + g.categ_name : '', g ? g.rows : []);
-      }
+      const g = groups.find(x => x.key === cfg.group);
+      push(g ? g.sex_name + ' – ' + g.categ_name : '', g ? g.rows : []);
     }
     if (!pages.length) pages.push({ title: '', items: [] });
     if (page >= pages.length) page = 0;
   }
 
   function cellHtml(r) {
-    const s = cfg.show;
+    const s = cfg.show, ic = s.icons;
+    const isBase = String(r.id) === String(data.base?.id);
     const cls = ['lv-cell'];
-    if (String(r.id) === String(data.base?.id)) cls.push('base');
+    if (isBase) cls.push('base');
     if (String(r.id) === String(data.last?.id)) cls.push('last');
     if (r.is_pending) cls.push('pending');
     if (r.flag_code === 'D' || r.flag_code === 'NP') cls.push('st-' + r.flag_code);
     if (P.canEdit) cls.push('clickable');
-    const place = cfg.mode === 'start' ? (r.start_no + '.') : (r.place ? r.place + '.' : '');
-    const times = s.times ? data.time_types.map(tt => `<span class="lv-tt">${FS.esc(tt.code)} ${FS.fmtTime(r['time_' + tt.id]) || '–'}</span>`).join('<br>') : '';
+    const pl = cfg.mode === 'start' ? r.start_no : r.place;
+    if (s.medals && cfg.mode !== 'start' && pl && pl <= 3) cls.push('medal-' + pl);
+    let place = '';
+    if (s.place || cfg.mode === 'start') {
+      const medal = s.medals && cfg.mode !== 'start' && pl && pl <= 3 && ic ? `<i class="bi bi-award-fill medal m${pl}"></i>` : '';
+      place = `<div class="lv-place">${pl ? pl + '.' : ''}${medal}</div>`;
+    }
+    const cat = [s.startno && cfg.mode !== 'start' ? '#' + r.start_no : '', s.category ? [r.sex_code, r.categ_code].filter(Boolean).join(' · ') : '', r._grp && !s.category ? r._grp : ''].filter(Boolean).join(' · ');
+    const times = s.times ? data.time_types.map(tt => `<span class="lv-tt">${esc(tt.code)} ${ft(r['time_' + tt.id]) || '–'}</span>`).join('<br>') : '';
     let right = '';
-    if (r.is_valid && s.time) right = `<span class="lv-final">${FS.fmtTime(r.final_time)}</span>`;
-    else if (!r.is_pending && s.flag) right = `<span class="lv-flag text-${FS.esc(r.flag_color || 'secondary')}">${FS.esc(r.flag_code || '')}</span>`;
-    else if (String(r.id) === String(data.base?.id)) right = '<span class="lv-flag text-warning"><i class="bi bi-geo-fill"></i></span>';
-    const pts = s.league && r.league_place ? `<span class="lv-pts">${Number(r.league_points)} b</span>` : (s.league && r.is_league ? '<span class="lv-pts" style="background:#475569;color:#fff"><i class="bi bi-trophy"></i></span>' : '');
+    if (r.is_valid && s.time) right = `<span class="lv-final">${ft(r.final_time)}</span>`;
+    else if (isBase) right = `<span class="lv-flag f-base">${ic ? '<i class="bi bi-geo-fill"></i>' : ''}${ic ? '' : 'základňa'}</span>`;
+    else if (!r.is_pending && s.flag) right = `<span class="lv-flag f-${esc(r.flag_code)}">${ic && FLAG_ICON[r.flag_code] ? `<i class="bi bi-${FLAG_ICON[r.flag_code]}"></i>` : ''}${esc(r.flag_code || '')}</span>`;
+    else if (r.is_pending && ic) right = `<span class="lv-flag" style="opacity:.4"><i class="bi bi-hourglass-split"></i></span>`;
+    let pts = '';
+    if (s.league && r.league_place) pts = `<span class="lv-pts">${ic ? '<i class="bi bi-trophy-fill"></i> ' : ''}${Number(r.league_points)} b</span>`;
+    else if (s.league && r.is_league && ic) pts = '<span class="lv-pts muted"><i class="bi bi-trophy"></i></span>';
     return `<div class="${cls.join(' ')}" data-id="${r.id}">${pts}
-      <div class="lv-top">${s.place || cfg.mode === 'start' ? `<div class="lv-place">${place}</div>` : ''}
-        <div><div class="lv-team">${FS.esc(r.team_display)}</div><div class="lv-cat">${FS.esc([r.sex_code, r.categ_code].filter(Boolean).join(' · '))}</div></div></div>
+      <div class="lv-top">${place}<div><div class="lv-team">${esc(r.team_display)}</div>${cat ? `<div class="lv-cat">${esc(cat)}</div>` : ''}</div></div>
       <div class="lv-times"><div>${times}</div><div>${right}</div></div></div>`;
   }
 
   function render() {
-    const per = cfg.cols * cfg.rows;
+    const mobile = isMobile();
+    const lv = document.getElementById('lv');
+    lv.classList.toggle('mobile', mobile);
     const pg = pages[page] || { items: [], title: '' };
     const grid = document.getElementById('grid');
-    grid.style.gridTemplateColumns = `repeat(${cfg.cols}, 1fr)`;
-    grid.style.gridTemplateRows = `repeat(${cfg.rows}, 1fr)`;
-    grid.style.setProperty('--fs', (cfg.font || 100) / 100);
     let html = pg.items.map(cellHtml).join('');
-    for (let i = pg.items.length; i < per; i++) html += '<div class="lv-cell empty"></div>';
+    if (mobile) {
+      const cols = window.innerWidth < 520 ? 1 : 2;
+      grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+      grid.style.gridTemplateRows = '';
+      if (!pg.items.length) html = '<div class="lv-cell empty">Zatiaľ žiadne pokusy</div>';
+    } else {
+      const per = cfg.cols * cfg.rows;
+      grid.style.gridTemplateColumns = `repeat(${cfg.cols}, minmax(0, 1fr))`;
+      grid.style.gridTemplateRows = `repeat(${cfg.rows}, minmax(0, 1fr))`;
+      for (let i = pg.items.length; i < per; i++) html += '<div class="lv-cell empty"></div>';
+    }
     grid.innerHTML = html;
     document.getElementById('lvTitle').textContent = cfg.title || data.event.name1;
     document.getElementById('lvSub').textContent = [data.event.name2, data.event.league].filter(Boolean).join(' · ');
     document.getElementById('lvGroup').textContent = pg.title;
-    document.getElementById('lvPage').textContent = pages.length > 1 ? `strana ${page + 1}/${pages.length}` : '';
+    const pageTxt = pages.length > 1 ? `strana ${page + 1}/${pages.length}` : '';
+    document.getElementById('lvPage').textContent = cfg.show.ticker ? '' : pageTxt;
+    renderTicker(pageTxt);
+  }
+
+  function renderTicker(pageTxt) {
+    if (!cfg.show.ticker) return;
+    const parts = [];
+    if (data.base) parts.push(`<span class="tk"><span class="lbl">Na základni</span><b>${esc(data.base.team_display)}</b></span>`);
+    const nx = (data.next || []).filter(Boolean)[0];
+    if (nx) parts.push(`<span class="tk"><span class="lbl next">Nasleduje</span><b>${esc(nx.team_display)}</b></span>`);
+    const L = data.last;
+    if (L && !L.is_pending) {
+      const res = L.is_valid ? `${ft(L.final_time)}${L.place ? ` · ${L.place}. miesto` : ''}` : esc(L.flag_name || L.flag_code);
+      parts.push(`<span class="tk"><span class="lbl last">Posledný</span><b>${esc(L.team_display)}</b> ${res}</span>`);
+    }
+    if (!parts.length) parts.push('<span class="tk" style="opacity:.5">Čakáme na štart…</span>');
+    if (pageTxt) parts.push(`<span class="tk ms-auto" style="opacity:.6;font-size:.8em">${pageTxt}</span>`);
+    document.getElementById('lvTicker').innerHTML = parts.join('');
   }
 
   function restartTimers() {
     clearInterval(rotTimer); clearInterval(refTimer);
     refTimer = setInterval(load, Math.max(1, cfg.refresh || 3) * 1000);
-    rotTimer = setInterval(() => { if (pages.length > 1) { page = (page + 1) % pages.length; render(); } }, Math.max(3, cfg.rotate || 10) * 1000);
+    rotTimer = setInterval(() => { if (pages.length > 1 && !isMobile()) { page = (page + 1) % pages.length; render(); } }, Math.max(3, cfg.rotate || 10) * 1000);
   }
 
+  /* ---------- formulár nastavení ---------- */
   function fillCfgForm() {
     const $f = $('#cfgForm');
     const $g = $f.find('[name=group]').empty();
     $g.append('<option value="rotate">Striedať kategórie</option><option value="all">Všetky</option>');
     data.groups.forEach(g => $g.append($('<option>').val(g.key).text(g.sex_name + ' – ' + g.categ_name)));
-    ['cols', 'rows', 'mode', 'group', 'refresh', 'rotate', 'font', 'title'].forEach(k => $f.find(`[name=${k}]`).val(cfg[k]));
+    ['cols', 'rows', 'mode', 'group', 'refresh', 'rotate', 'font', 'title', 'radius', 'gap'].forEach(k => $f.find(`[name=${k}]`).val(cfg[k]));
+    $f.find('[name=mobileAuto]').prop('checked', !!cfg.mobileAuto);
+    $f.find(`[name=theme][value=${cfg.theme}]`).prop('checked', true);
+    const c = colors();
+    Object.keys(c).forEach(k => $f.find(`[name="colors.${k}"]`).val(c[k]));
     Object.keys(cfg.show).forEach(k => $f.find(`[name="show.${k}"]`).prop('checked', !!cfg.show[k]));
+    $('#fontVal').text(cfg.font);
   }
 
   function readCfgForm() {
-    const $f = $('#cfgForm'); const c = {};
-    ['cols', 'rows', 'refresh', 'rotate', 'font'].forEach(k => c[k] = Number($f.find(`[name=${k}]`).val()));
+    const $f = $('#cfgForm'); const c = { show: {}, colors: {} };
+    ['cols', 'rows', 'refresh', 'rotate', 'font', 'radius', 'gap'].forEach(k => c[k] = Number($f.find(`[name=${k}]`).val()));
     ['mode', 'group', 'title'].forEach(k => c[k] = $f.find(`[name=${k}]`).val());
-    c.show = {}; ['place', 'times', 'time', 'flag', 'league'].forEach(k => c.show[k] = $f.find(`[name="show.${k}"]`).is(':checked'));
+    c.theme = $f.find('[name=theme]:checked').val() || 'dark';
+    c.mobileAuto = $f.find('[name=mobileAuto]').is(':checked');
+    $f.find('[name^="show."]').each(function () { c.show[this.name.slice(5)] = this.checked; });
+    $f.find('[name^="colors."]').each(function () { c.colors[this.name.slice(7)] = this.value; });
     return c;
+  }
+
+  function preview() {
+    cfg = merge(cfg, readCfgForm());
+    $('#fontVal').text(cfg.font);
+    applyLook(); buildPages(); render(); restartTimers();
   }
 
   function init(p) {
     P = p;
     load();
+    const clock = () => { document.getElementById('lvClock').textContent = new Date().toLocaleTimeString('sk-SK', { hour: '2-digit', minute: '2-digit' }); };
+    clock(); setInterval(clock, 10000);
+    window.addEventListener('resize', () => { if (data) { buildPages(); render(); } });
     $('#btnFull').on('click', () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); });
-    $('#cfgLocal').on('click', () => {
-      const c = readCfgForm();
-      const u = new URLSearchParams({ id: P.id });
-      LOCAL_KEYS.forEach(k => { if (c[k] !== '' && c[k] !== undefined) u.set(k, c[k]); });
-      u.set('show', Object.keys(c.show).filter(k => c.show[k]).join(','));
-      location.search = u.toString();
+    // živý náhľad pri zmene
+    $('#cfgForm').on('input change', 'input, select', function () {
+      if (this.name && this.name.startsWith('colors.')) $('#cfgForm [name=theme][value=custom]').prop('checked', true);
+      if (this.name === 'theme' && this.value !== 'custom') {
+        const t = THEMES[this.value]; Object.keys(t).forEach(k => $(`#cfgForm [name="colors.${k}"]`).val(t[k]));
+      }
+      preview();
     });
+    $('#cfgLocal').on('click', () => {
+      const json = JSON.stringify(readCfgForm());
+      const b64 = btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      location.search = new URLSearchParams({ id: P.id, cfg: b64 }).toString();
+    });
+    $('#cfgReset').on('click', () => { location.search = 'id=' + P.id; });
     $('#cfgForm').on('submit', async (e) => {
       e.preventDefault();
       try {
-        await FS.api('live_config_save', { event_id: P.id, config: readCfgForm() }, 'POST');
-        FS.toast('Uložené');
-        // zruš lokálne prepísanie
-        if (LOCAL_KEYS.some(k => qs.has(k))) { location.search = 'id=' + P.id; return; }
+        await FS.api('live_config_save', { event_id: P.id, config: readCfgForm() });
+        FS.toast('Uložené pre všetky obrazovky');
+        if (qs.has('cfg')) { location.search = 'id=' + P.id; return; }
         lastStamp = ''; cfg = null; load();
       } catch (err) { FS.err(err); }
     });
@@ -142,15 +226,15 @@ window.FSLive = (function () {
     const m = new bootstrap.Modal('#mCell');
     FS.api('lookups', {}, 'GET').then(L => {
       flags = L.flags;
-      $('#mCellFlag').html('<option value=""></option>' + L.flags.map(f => `<option value="${f.id}">${FS.esc(f.code + ' – ' + f.text)}</option>`).join(''));
-      $('#mCellTimes').html(L.time_types.map(tt => `<div class="flex-fill"><label class="form-label">${FS.esc(tt.code)}</label><input class="form-control" inputmode="decimal" data-tt="${tt.id}"></div>`).join(''));
+      $('#mCellFlag').html('<option value=""></option>' + L.flags.map(f => `<option value="${f.id}">${esc(f.code + ' – ' + f.text)}</option>`).join(''));
+      $('#mCellTimes').html(L.time_types.map(tt => `<div class="flex-fill"><label class="form-label">${esc(tt.code)}</label><input class="form-control" inputmode="decimal" data-tt="${tt.id}"></div>`).join(''));
     });
     $('#grid').on('click', '.lv-cell[data-id]', function () {
       const id = this.dataset.id;
       cur = data.start_list.find(r => String(r.id) === id);
       if (!cur) return;
       $('#mCellTitle').text(cur.team_display);
-      $('#mCellTimes input').each(function () { const v = cur['time_' + this.dataset.tt]; this.value = v === null || v === undefined ? '' : FS.fmtTime(v); });
+      $('#mCellTimes input').each(function () { const v = cur['time_' + this.dataset.tt]; this.value = v === null || v === undefined ? '' : ft(v); });
       const f = flags.find(x => String(x.id) === String(cur.flag_type_id));
       $('#mCellFlag').val(f && !Number(f.is_pending) ? cur.flag_type_id : '');
       m.show();

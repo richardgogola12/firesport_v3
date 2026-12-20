@@ -98,6 +98,7 @@ function entities(): array
             'fields' => [
                 'username' => ['label' => 'Prihlasovacie meno', 'type' => 'text', 'required' => true],
                 'name' => ['label' => 'Meno', 'type' => 'text'],
+                'email' => ['label' => 'E-mail', 'type' => 'text'],
                 'role' => ['label' => 'Rola', 'type' => 'select', 'options' => [['id' => 'user', 'text' => 'používateľ'], ['id' => 'admin', 'text' => 'administrátor']], 'default' => 'user'],
                 'active' => ['label' => 'Aktívny', 'type' => 'bool', 'default' => 1],
                 'password' => ['label' => 'Heslo (nové)', 'type' => 'password', 'list' => false, 'column' => 'password_hash'],
@@ -106,6 +107,7 @@ function entities(): array
         ],
         'events' => [
             'title' => 'Udalosti', 'icon' => 'calendar-week', 'access' => 'user', 'order' => 'event_date DESC, id DESC',
+            'owned' => true, // upravovať môže iba autor (created_by) alebo administrátor
             'fields' => [
                 'event_date' => ['label' => 'Dátum', 'type' => 'date', 'required' => true, 'default' => date('Y-m-d')],
                 'name1' => ['label' => 'Názov 1', 'type' => 'text', 'required' => true],
@@ -143,6 +145,17 @@ function entity_can(array $e): bool
     return $e['access'] === 'user' || $u['role'] === 'admin';
 }
 
+/** Kontrola vlastníctva záznamu (len pre entity s 'owned') */
+function entity_can_row(array $e, int $id): bool
+{
+    if (empty($e['owned'])) return true;
+    $u = current_user();
+    if (!$u) return false;
+    if ($u['role'] === 'admin') return true;
+    $owner = q('SELECT created_by FROM ' . t($e['name']) . ' WHERE id=?', [$id])->fetchColumn();
+    return $owner !== false && (int)$owner === (int)$u['id'];
+}
+
 function entity_options(array $field): array
 {
     if (isset($field['options'])) return $field['options'];
@@ -162,12 +175,24 @@ function entity_cast(array $f, $v)
             if ($v === '' || $v === null) return null;
             return (float)str_replace(',', '.', (string)$v);
         case 'select':
-            return ($v === '' || $v === null) ? null : $v;
+            if ($v === '' || $v === null) return null;
+            $ids = array_map('strval', array_column(entity_options($f), 'id'));
+            if (!in_array((string)$v, $ids, true)) throw new RuntimeException('Neplatná hodnota v poli „' . $f['label'] . '“.');
+            return $v;
         case 'date':
+            if ($v === '' || $v === null) return null;
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$v)) throw new RuntimeException('Neplatný dátum.');
+            return (string)$v;
         case 'time':
-            return ($v === '' || $v === null) ? null : (string)$v;
+            if ($v === '' || $v === null) return null;
+            if (!preg_match('/^\d{1,2}:\d{2}(:\d{2})?$/', (string)$v)) throw new RuntimeException('Neplatný čas.');
+            return (string)$v;
+        case 'password':
+            return $v === null ? '' : (string)$v;
+        case 'textarea':
+            return $v === null ? '' : mb_substr(trim((string)$v), 0, 5000);
         default:
-            return $v === null ? '' : trim((string)$v);
+            return $v === null ? '' : mb_substr(trim((string)$v), 0, (int)($f['maxlength'] ?? 160));
     }
 }
 
@@ -180,9 +205,18 @@ function entity_list(array $e): array
             $maps[$k] = array_column(entity_options($f), 'text', 'id');
         }
     }
+    $owners = [];
+    if (!empty($e['owned'])) {
+        $owners = array_column(q('SELECT id, IF(name<>"", name, username) AS n FROM ' . t('users'))->fetchAll(), 'n', 'id');
+    }
+    $u = current_user();
     foreach ($rows as &$r) {
         unset($r['password_hash']);
         foreach ($maps as $k => $m) $r[$k . '__label'] = $m[$r[$k]] ?? '';
+        if (!empty($e['owned'])) {
+            $r['_owner'] = $owners[$r['created_by']] ?? '';
+            $r['_can_edit'] = $u && ($u['role'] === 'admin' || (int)$r['created_by'] === (int)$u['id']);
+        }
     }
     return $rows;
 }
@@ -208,6 +242,11 @@ function entity_save(array $e, ?int $id, array $input, bool $partial = false): i
             throw new RuntimeException('Pole „' . $f['label'] . '“ je povinné.');
         }
         $data[$k] = $v;
+    }
+    if ($e['name'] === 'users') {
+        if (isset($data['username']) && !preg_match('/^[A-Za-z0-9._-]{3,32}$/', (string)$data['username'])) throw new RuntimeException('Prihlasovacie meno: 3–32 znakov (písmená, čísla, . _ -).');
+        if (!empty($data['email']) && !filter_var($data['email'], FILTER_VALIDATE_EMAIL)) throw new RuntimeException('Neplatný e-mail.');
+        if (isset($data['role']) && !in_array($data['role'], ['admin', 'user'], true)) throw new RuntimeException('Neplatná rola.');
     }
     if ($e['name'] === 'users' && !$id && empty($data['password_hash'])) {
         throw new RuntimeException('Nový používateľ musí mať heslo.');
@@ -241,11 +280,12 @@ function entity_public(array $e): array
 {
     $fields = [];
     foreach ($e['fields'] as $k => $f) {
-        $pf = ['name' => $k, 'label' => $f['label'], 'type' => $f['type'],
+        if (($f['type'] ?? '') === 'text' && empty($f['maxlength'])) $f['maxlength'] = 160;
+        $pf = ['name' => $k, 'maxlength' => $f['maxlength'] ?? null, 'label' => $f['label'], 'type' => $f['type'],
             'required' => !empty($f['required']), 'list' => $f['list'] ?? true,
             'readonly' => !empty($f['readonly']), 'default' => $f['default'] ?? null];
         if ($f['type'] === 'select') $pf['options'] = entity_options($f);
         $fields[] = $pf;
     }
-    return ['name' => $e['name'], 'title' => $e['title'], 'fields' => $fields];
+    return ['name' => $e['name'], 'title' => $e['title'], 'fields' => $fields, 'owned' => !empty($e['owned'])];
 }

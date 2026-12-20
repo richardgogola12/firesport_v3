@@ -161,6 +161,19 @@ function schema_migrations(): array
                 ('NP','Nedokončený pokus',0,0,'warning',2),
                 ('D','Diskvalifikácia',0,0,'danger',3)",
         ],
+        // 3: registrácia a ochrana prihlásenia
+        3 => [
+            "ALTER TABLE " . t('users') . " ADD COLUMN email VARCHAR(190) NOT NULL DEFAULT '' AFTER name",
+            "CREATE TABLE IF NOT EXISTS " . t('login_attempts') . " (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                ip VARCHAR(45) NOT NULL,
+                username VARCHAR(64) NOT NULL DEFAULT '',
+                kind VARCHAR(16) NOT NULL DEFAULT 'login',
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                KEY k_ip (ip, kind, created_at),
+                KEY k_user (username, kind, created_at)
+            ) $E",
+        ],
     ];
 }
 
@@ -199,4 +212,14 @@ function schema_migrate(): array
 function schema_latest(): int
 {
     return max(array_keys(schema_migrations()));
+}
+
+/** Automatické DB migrácie po aktualizácii (lacná kontrola jednej hodnoty) */
+function auto_migrate(): void
+{
+    global $CONFIG;
+    if (!empty($CONFIG['_missing'])) return;
+    if (schema_version() < schema_latest()) {
+        try { schema_migrate(); } catch (Throwable $e) { error_log('[firesport_v3] migrate: ' . $e->getMessage()); }
+    }
 }

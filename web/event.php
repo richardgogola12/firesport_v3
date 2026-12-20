@@ -7,12 +7,19 @@ $ev = q('SELECT e.*, et.name AS type_name, CONCAT(l.name, " ", ls.year) AS seaso
     LEFT JOIN ' . t('league_seasons') . ' ls ON ls.id=e.league_season_id
     LEFT JOIN ' . t('leagues') . ' l ON l.id=ls.league_id WHERE e.id=?', [$id])->fetch();
 if (!$ev) { http_response_code(404); exit('Udalosť neexistuje'); }
+if (!can_edit_event($id)) {
+    page_header($ev['name1'], 'events');
+    echo '<div class="container py-5"><div class="empty-state"><i class="bi bi-lock"></i><h4>Túto udalosť môže upravovať iba jej autor</h4>'
+        . '<p class="text-muted">Výsledky si však môžeš pozrieť.</p><a class="btn btn-fs" href="results.php?id=' . $id . '"><i class="bi bi-list-ol"></i> Výsledková listina</a></div></div>';
+    page_footer();
+    exit;
+}
 page_header($ev['name1'], 'events');
 ?>
 <div class="d-flex flex-wrap align-items-start gap-2 mb-3">
   <div class="me-auto">
     <div class="small text-muted"><?= h(date('j. n. Y', strtotime($ev['event_date']))) ?> · <?= h($ev['type_name']) ?><?= $ev['season_name'] ? ' · <i class="bi bi-trophy"></i> ' . h($ev['season_name']) : '' ?></div>
-    <h3 class="mb-0"><?= h($ev['name1']) ?></h3>
+    <h2 class="page-title mb-0"><?= h($ev['name1']) ?></h2>
     <div class="text-muted"><?= h($ev['name2']) ?> <?= $ev['place'] ? '· ' . h($ev['place']) : '' ?></div>
   </div>
   <div class="btn-group flex-wrap">
@@ -23,11 +30,11 @@ page_header($ev['name1'], 'events');
 </div>
 
 <!-- Základňa – rýchle zapisovanie času -->
-<div class="card shadow-sm mb-3 border-warning">
+<div class="card base-panel mb-3">
   <div class="card-body py-2">
     <div class="row g-2 align-items-center">
       <div class="col-lg-4">
-        <div class="small text-muted"><i class="bi bi-geo-fill text-warning"></i> Na základni</div>
+        <div class="base-label"><i class="bi bi-geo-fill"></i> Na základni</div>
         <div class="fs-5 fw-bold" id="baseName">—</div>
         <div class="small text-muted" id="baseInfo"></div>
       </div>
@@ -51,12 +58,12 @@ page_header($ev['name1'], 'events');
   <button class="btn btn-outline-secondary" id="btnBulk"><i class="bi bi-people"></i> Hromadne pridať družstvá</button>
   <div class="ms-auto small text-muted align-self-center"><i class="bi bi-grip-vertical"></i> poradie zmeníš potiahnutím · na bunku klikni pre úpravu</div>
 </div>
-<div class="card card-body p-2 shadow-sm">
+<div class="card fs-card"><div class="card-body p-2 p-md-3">
   <table id="att" class="table table-sm table-hover align-middle w-100">
     <thead><tr id="attHead"></tr></thead>
     <tbody></tbody>
   </table>
-</div>
+</div></div>
 
 <!-- Modal: pokus -->
 <div class="modal fade" id="mAttempt" tabindex="-1">

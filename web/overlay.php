@@ -2,6 +2,7 @@
 /* Stream overlay pre OBS / vMix – priehľadné pozadie.
  * Parametre: id, pos=bottom|top, show=base,last,next, scale=100, chroma=1 (zelené pozadie namiesto priehľadného) */
 require __DIR__ . '/inc/bootstrap.php';
+send_security_headers(true);
 $id = (int)($_GET['id'] ?? 0);
 $pos = ($_GET['pos'] ?? 'bottom') === 'top' ? 'top' : 'bottom';
 $scale = max(40, min(250, (int)($_GET['scale'] ?? 100)));

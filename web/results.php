@@ -13,8 +13,8 @@ function res_table(array $rows, array $tts, bool $hasLeague, bool $nonComp = fal
 {
     ?>
     <div class="table-responsive">
-    <table class="table table-sm table-striped align-middle mb-0">
-      <thead class="table-light"><tr>
+    <table class="table table-sm table-striped table-results align-middle mb-0">
+      <thead><tr>
         <th class="text-center"><?= $nonComp ? '#' : 'Miesto' ?></th>
         <th>Družstvo</th>
         <?php if ($nonComp): ?><th>Kat.</th><?php endif; ?>
@@ -26,7 +26,7 @@ function res_table(array $rows, array $tts, bool $hasLeague, bool $nonComp = fal
       <tbody>
       <?php foreach ($rows as $r): ?>
         <tr>
-          <td class="text-center"><?= $nonComp ? (int)$r['start_no'] : ($r['place'] ? '<span class="place-badge">' . (int)$r['place'] . '.</span>' : '') ?></td>
+          <td class="text-center"><?= $nonComp ? (int)$r['start_no'] : ($r['place'] ? '<span class="place-badge place-' . (int)$r['place'] . '">' . (int)$r['place'] . '</span>' : '') ?></td>
           <td class="fw-semibold"><?= h($r['team_display']) ?><?php if ($r['note']): ?> <small class="text-muted">(<?= h($r['note']) ?>)</small><?php endif; ?></td>
           <?php if ($nonComp): ?><td><?= h(($r['sex_code'] ?? '') . ' ' . ($r['categ_code'] ?? '')) ?></td><?php endif; ?>
           <?php foreach ($tts as $tt): ?><td class="text-end time-cell"><?= h(fmt_time($r['times'][$tt['id']] ?? null)) ?></td><?php endforeach; ?>
@@ -52,8 +52,8 @@ function res_table(array $rows, array $tts, bool $hasLeague, bool $nonComp = fal
     <?php if ($hasLeague): ?><div class="small"><i class="bi bi-trophy-fill text-warning"></i> <?= h($ev['league_name'] . ' ' . $ev['season_year']) ?></div><?php endif; ?>
   </div>
   <div class="no-print d-flex gap-2 flex-wrap">
-    <?php if (current_user()): ?><a class="btn btn-outline-dark" href="event.php?id=<?= $id ?>"><i class="bi bi-stopwatch"></i> Pokusy</a><?php endif; ?>
-    <button class="btn btn-outline-dark" onclick="window.print()"><i class="bi bi-printer"></i> Tlačiť</button>
+    <?php if (can_edit_event($id)): ?><a class="btn btn-outline-dark" href="event.php?id=<?= $id ?>"><i class="bi bi-stopwatch"></i> Pokusy</a><?php endif; ?>
+    <button class="btn btn-outline-dark" data-print><i class="bi bi-printer"></i> Tlačiť</button>
     <div class="form-check form-switch align-self-center ms-2"><input class="form-check-input" type="checkbox" id="autoRef"><label class="form-check-label" for="autoRef">Auto obnova</label></div>
   </div>
 </div>
@@ -68,7 +68,7 @@ function res_table(array $rows, array $tts, bool $hasLeague, bool $nonComp = fal
 <?php foreach ($res['groups'] as $g): if ($filter !== '' && $filter !== $g['key']) continue; ?>
   <div class="card shadow-sm mb-3 results-group">
     <div class="card-body p-2 p-sm-3">
-      <h5 class="mb-2"><?= h($g['sex_name']) ?> <span class="text-muted">·</span> <?= h($g['categ_name']) ?></h5>
+      <div class="group-title"><span class="dot"></span><?= h($g['sex_name']) ?> · <?= h($g['categ_name']) ?><span class="badge text-bg-light ms-auto"><?= count($g['rows']) ?> družstiev</span></div>
       <?php res_table($g['rows'], $tts, $hasLeague); ?>
     </div>
   </div>
@@ -78,7 +78,7 @@ function res_table(array $rows, array $tts, bool $hasLeague, bool $nonComp = fal
 <?php if ($res['non_competitive'] && $filter === ''): ?>
   <div class="card shadow-sm mb-3 results-group">
     <div class="card-body p-2 p-sm-3">
-      <h5 class="mb-2 text-muted">Mimo súťaž</h5>
+      <div class="group-title text-muted"><span class="dot" style="background:#94a3b8"></span>Mimo súťaž</div>
       <?php res_table($res['non_competitive'], $tts, $hasLeague, true); ?>
     </div>
   </div>

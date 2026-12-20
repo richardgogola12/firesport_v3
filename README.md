@@ -23,6 +23,17 @@ Na serveri beží viac projektov, preto má aplikácia vlastný názov session c
 
 Stiahne vetvu `main` z GitHubu, prepíše súbory (okrem `config.local.php` a `var/`), urobí zálohu do `var/backup/` a spustí DB migrácie (`inc/schema.php`).
 
+## Používatelia a oprávnenia
+- Registrácia (`register.php`) – vypnúť sa dá v `config.local.php`: `'registration' => false`.
+- Udalosť a všetko k nej (pokusy, časy, poradie, základňa, nastavenie live tabuľky) môže upravovať **iba používateľ, ktorý ju založil**, a administrátor. Ostatní vidia výsledky.
+- Číselníky spravuje iba administrátor.
+
+## Zabezpečenie
+- Všetky SQL dotazy cez PDO prepared statements, názvy stĺpcov iba z pevných zoznamov.
+- CSRF token pre všetky zmeny, session cookie `HttpOnly` + `SameSite=Lax` + `Secure` na HTTPS.
+- Obmedzenie pokusov o prihlásenie (6 na meno / 20 na IP za 15 min) a registrácií (5 za hodinu z IP), pasca na roboty.
+- Bezpečnostné hlavičky (CSP, X-Frame-Options, nosniff, HSTS), validácia vstupov a cudzích kľúčov.
+
 ## Pravidlá výpočtu
 - Výsledný čas = väčší z časov LP / PP.
 - Pri rovnosti výsledného času rozhoduje rýchlejší terč (menší čas); úplná rovnosť = rovnaké miesto, ďalšie miesto sa vynechá.

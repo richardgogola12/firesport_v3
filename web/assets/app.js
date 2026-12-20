@@ -115,6 +115,43 @@
     }
   };
 
+  /* ---------- Filtre nad stĺpcami ---------- */
+  // specs: pole (rovnaké poradie ako stĺpce) – null = bez filtra, {type:'text'|'select'|'bool'|'date', options:[{id,text}]}
+  const reEsc = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  FS.columnFilters = function (dt, specs) {
+    const $thead = $(dt.table().header());
+    const $tr = $('<tr class="dt-filters"></tr>');
+    dt.columns().every(function (i) {
+      const sp = specs[i];
+      const col = this;
+      const $th = $('<th></th>');
+      if (sp) {
+        let $el;
+        if (sp.type === 'select' || sp.type === 'bool') {
+          $el = $('<select class="form-select form-select-sm"><option value="">Všetko</option></select>');
+          const opts = sp.type === 'bool' ? [{ id: '1', text: 'Áno' }, { id: '0', text: 'Nie' }] : (sp.options || []);
+          opts.forEach(o => $el.append($('<option>').val(sp.type === 'bool' ? o.id : o.text).text(o.text)));
+          $el.on('change', function () { col.search(this.value === '' ? '' : '^' + reEsc(this.value) + '$', true, false).draw(); });
+        } else {
+          $el = $('<input class="form-control form-control-sm" placeholder="Filter…">').attr('type', sp.type === 'date' ? 'text' : 'search');
+          let tmr;
+          $el.on('input', function () { clearTimeout(tmr); const v = this.value; tmr = setTimeout(() => col.search(v).draw(), 200); });
+        }
+        $el.on('click mousedown keydown', e => e.stopPropagation());
+        $th.append($el);
+      }
+      $tr.append($th);
+    });
+    $thead.append($tr);
+    const sync = () => dt.columns().every(function (i) { $tr.children().eq(i).toggle(this.visible() && !$(this.header()).is(':hidden')); });
+    dt.on('responsive-resize column-visibility', () => setTimeout(sync, 0));
+    setTimeout(sync, 0);
+    const $btn = $('<button type="button" class="btn btn-sm btn-light ms-2" title="Filtre stĺpcov"><i class="bi bi-funnel"></i></button>');
+    $btn.on('click', () => { $tr.toggleClass('d-none'); $btn.toggleClass('active'); });
+    $(dt.table().container()).find('.dt-search').append($btn);
+    return $tr;
+  };
+
   /* ---------- Generický CRUD (číselníky, udalosti) ---------- */
   FS.crud = async function (wrap, entity, opts = {}) {
     const def = (await FS.api('entity_def', { entity }, 'GET')).def;
@@ -123,16 +160,20 @@
     const $table = $('<table class="table table-sm table-hover align-middle w-100"></table>');
     const $head = $('<thead><tr></tr></thead>');
     listFields.forEach(f => $head.find('tr').append($('<th>').text(f.label)));
+    if (def.owned) $head.find('tr').append('<th>Autor</th>');
     $head.find('tr').append('<th class="text-end no-sort">Akcie</th>');
     $table.append($head);
     $wrap.html('').append(
       $('<div class="d-flex gap-2 mb-2 flex-wrap align-items-center"></div>')
-        .append($('<h4 class="me-auto mb-0"></h4>').text(opts.title || def.title))
-        .append('<button class="btn btn-fs btn-sm" data-act="add"><i class="bi bi-plus-lg"></i> Pridať</button>')
-    ).append($('<div class="card card-body p-2 shadow-sm"></div>').append($table))
-      .append('<div class="small text-muted mt-1"><i class="bi bi-info-circle"></i> Kliknutím na bunku ju upravíš priamo v tabuľke.</div>');
+        .append($('<h4 class="me-auto mb-0 page-title"></h4>').append($('<i>').addClass('bi bi-' + (opts.icon || 'table') + ' text-fs me-2')).append(document.createTextNode(opts.title || def.title)))
+        .append(def.owned ? '<div class="form-check form-switch mb-0 me-2"><input class="form-check-input" type="checkbox" id="onlyMine"><label class="form-check-label small" for="onlyMine">Iba moje</label></div>' : '')
+        .append('<button class="btn btn-fs" data-act="add"><i class="bi bi-plus-lg"></i> Pridať</button>')
+    ).append($('<div class="card fs-card"><div class="card-body p-2 p-md-3"></div></div>').find('.card-body').append($table).end())
+      .append('<div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> Kliknutím na bunku ju upravíš priamo v tabuľke' + (def.owned ? ' (iba vlastné záznamy)' : '') + '.</div>');
 
     const render = (f) => (data, type, row) => {
+      if (type === 'filter' && f.type === 'bool') return data ? '1' : '0';
+      if (type === 'filter' && f.type === 'date' && data) return data + ' ' + new Date(data + 'T00:00:00').toLocaleDateString('sk-SK');
       if (type !== 'display') return f.type === 'select' ? row[f.name + '__label'] : data;
       if (f.type === 'bool') return data ? '<i class="bi bi-check-circle-fill text-success"></i>' : '<i class="bi bi-circle text-muted"></i>';
       if (f.type === 'select') {
@@ -142,18 +183,33 @@
       if (f.type === 'date' && data) return FS.esc(new Date(data + 'T00:00:00').toLocaleDateString('sk-SK'));
       return FS.esc(data);
     };
-    const columns = listFields.map(f => ({ data: f.name, render: render(f), className: f.readonly ? '' : 'editable', defaultContent: '' }));
+    const canRow = (row) => !def.owned || row._can_edit;
+    const columns = listFields.map((f, i) => ({ data: f.name, render: render(f), className: f.readonly ? '' : 'editable', defaultContent: '', responsivePriority: i < 2 ? 1 : 10 + i }));
+    if (def.owned) columns.push({ data: '_owner', defaultContent: '', className: 'text-muted small', render: (d) => FS.esc(d), responsivePriority: 50 });
     columns.push({
-      data: null, orderable: false, className: 'text-end text-nowrap', render: (d, t, row) =>
-        (opts.rowButtons ? opts.rowButtons(row) : '') +
-        `<button class="btn btn-sm btn-outline-secondary" data-act="edit" title="Upraviť"><i class="bi bi-pencil"></i></button> ` +
-        `<button class="btn btn-sm btn-outline-danger" data-act="del" title="Zmazať"><i class="bi bi-trash"></i></button>`
+      data: null, orderable: false, className: 'text-end text-nowrap', responsivePriority: 2, render: (d, t, row) =>
+        (opts.rowButtons ? opts.rowButtons(row) : '') + (canRow(row) ?
+        `<button class="btn btn-sm btn-icon btn-light" data-act="edit" title="Upraviť"><i class="bi bi-pencil"></i></button> ` +
+        `<button class="btn btn-sm btn-icon btn-light text-danger" data-act="del" title="Zmazať"><i class="bi bi-trash"></i></button>` : '')
     });
     const dt = new DataTable($table[0], {
       ajax: { url: 'api.php?action=entity_list&entity=' + entity, dataSrc: 'data' },
       columns, language: FS.dtLang, pageLength: 25, responsive: true, order: opts.order || [],
       layout: { topStart: 'pageLength', topEnd: 'search' },
+      createdRow: (tr, row) => { if (!canRow(row)) tr.classList.add('row-readonly'); },
     });
+    FS.columnFilters(dt, columns.map((c, i) => {
+      const f = listFields[i];
+      if (!f) return c.data === '_owner' ? { type: 'text' } : null;
+      if (f.type === 'select') return { type: 'select', options: f.options };
+      if (f.type === 'bool') return { type: 'bool' };
+      return { type: f.type === 'date' ? 'date' : 'text' };
+    }));
+    if (def.owned) {
+      DataTable.ext.search.push((settings, data, idx, row) => settings.nTable !== $table[0] || !$('#onlyMine').is(':checked') || row._can_edit);
+      $wrap.on('change', '#onlyMine', () => { localStorage.setItem('fs3_onlymine_' + entity, $('#onlyMine').is(':checked') ? '1' : '0'); dt.draw(); });
+      $('#onlyMine').prop('checked', localStorage.getItem('fs3_onlymine_' + entity) === '1');
+    }
 
     // inline edit
     $table.on('click', 'td.editable', function (e) {
@@ -162,6 +218,7 @@
       if (!cellIdx) return;
       const f = listFields[cellIdx.column];
       const row = dt.row(this).data();
+      if (!f || !canRow(row)) return;
       FS.inlineEdit(this, f, row[f.name], async (val) => {
         await FS.api('entity_field', { entity, id: row.id, field: f.name, value: val });
         FS.toast('Uložené');
@@ -282,8 +339,10 @@
     const $li = $('<li class="nav-item"><a class="nav-link" href="#"><i class="bi bi-phone"></i> Nastavenia aplikácie</a></li>');
     $li.find('a').on('click', (e) => { e.preventDefault(); window.FSAndroid.openSettings(); });
     $('#nav .navbar-nav').last().append($li);
-    if (!$('#nav').length) $('.login-wrap').append($('<div class="text-center mt-2"></div>').append($li.find('a').addClass('small text-muted')));
+    if (!$('#nav').length) $('.auth-card').append($('<div class="text-center mt-2"></div>').append($li.find('a').addClass('small text-muted')));
   });
+
+  $(document).on('click', '[data-print]', () => window.print());
 
   /* ---------- odhlásenie ---------- */
   $(document).on('click', '#btnLogout', async (e) => {

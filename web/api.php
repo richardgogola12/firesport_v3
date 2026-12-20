@@ -5,6 +5,8 @@ require __DIR__ . '/inc/entities.php';
 require __DIR__ . '/inc/webauthn.php';
 
 session_start_isolated();
+send_security_headers();
+auto_migrate();
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 $raw = file_get_contents('php://input');
@@ -15,7 +17,7 @@ if ($raw && str_contains($_SERVER['CONTENT_TYPE'] ?? '', 'application/json')) {
 $IN = array_merge($_GET, $IN);
 
 // verejné akcie (bez prihlásenia a bez CSRF)
-$public = ['login', 'logout', 'me', 'wa_login_options', 'wa_login_verify', 'device_login', 'results', 'live', 'overlay', 'league', 'events_public', 'version'];
+$public = ['login', 'register', 'logout', 'me', 'wa_login_options', 'wa_login_verify', 'device_login', 'results', 'live', 'overlay', 'league', 'events_public', 'version'];
 
 function need_login(): array
 {
@@ -47,7 +49,16 @@ function attempt_event_check(int $attemptId): array
 {
     $a = q('SELECT * FROM ' . t('attempts') . ' WHERE id=?', [$attemptId])->fetch();
     if (!$a) json_err('Pokus neexistuje.', 404);
+    need_event_owner((int)$a['event_id']);
     return $a;
+}
+
+/** Upravovať udalosť a všetko k nej môže iba jej autor (alebo administrátor) */
+function need_event_owner(int $eventId): void
+{
+    need_login();
+    if (!q('SELECT id FROM ' . t('events') . ' WHERE id=?', [$eventId])->fetchColumn()) json_err('Udalosť neexistuje.', 404);
+    if (!can_edit_event($eventId)) json_err('Túto udalosť môže upravovať iba používateľ, ktorý ju založil.', 403);
 }
 
 function touch_last(int $eventId, int $attemptId): void
@@ -78,8 +89,11 @@ function parse_time($v): ?float
 /** Uloží časy pokusu a automaticky nastaví verdikt OK, ak ešte nebežali */
 function save_times(int $attemptId, array $times, bool $autoFlag = true): void
 {
+    $valid = array_map('intval', array_column(time_types(), 'id'));
     foreach ($times as $ttId => $val) {
+        if (!in_array((int)$ttId, $valid, true)) throw new RuntimeException('Neznámy druh času.');
         $t = parse_time($val);
+        if ($t !== null && ($t < 0 || $t > 9999)) throw new RuntimeException('Čas mimo rozsahu.');
         q('INSERT INTO ' . t('attempt_times') . ' (attempt_id, time_type_id, time_value) VALUES (?,?,?) ON DUPLICATE KEY UPDATE time_value=VALUES(time_value)', [$attemptId, (int)$ttId, $t]);
     }
     attempt_recalc($attemptId);
@@ -104,18 +118,50 @@ function attempt_row_out(array $r): array
 
 function live_default_config(): array
 {
-    return ['cols' => 6, 'rows' => 5, 'mode' => 'results', 'group' => 'all', 'show' => ['place' => true, 'time' => true, 'times' => true, 'league' => true, 'flag' => true], 'refresh' => 3, 'title' => '', 'rotate' => 10, 'font' => 100];
+    return [
+        'cols' => 6, 'rows' => 5, 'mode' => 'results', 'group' => 'rotate', 'refresh' => 3, 'rotate' => 10, 'font' => 100, 'title' => '',
+        'theme' => 'dark', 'radius' => 12, 'gap' => 8, 'mobileAuto' => true,
+        'colors' => ['bg' => '#0f172a', 'cell' => '#1e293b', 'text' => '#ffffff', 'muted' => '#94a3b8', 'accent' => '#f59e0b', 'head1' => '#7f1d1d', 'head2' => '#b91c1c', 'place' => '#fbbf24'],
+        'show' => ['place' => true, 'time' => true, 'times' => true, 'league' => true, 'flag' => true, 'category' => true, 'startno' => false,
+            'header' => true, 'clock' => true, 'ticker' => true, 'medals' => true, 'icons' => true],
+    ];
+}
+
+/** Vyčistí nastavenia live tabuľky – iba známe kľúče a bezpečné hodnoty */
+function live_sanitize(array $in): array
+{
+    $d = live_default_config();
+    $c = $d;
+    foreach (['cols' => [1, 12], 'rows' => [1, 12], 'refresh' => [1, 60], 'rotate' => [3, 300], 'font' => [40, 250], 'radius' => [0, 40], 'gap' => [0, 40]] as $k => [$min, $max]) {
+        if (isset($in[$k])) $c[$k] = max($min, min($max, (int)$in[$k]));
+    }
+    if (isset($in['mode']) && in_array($in['mode'], ['results', 'start'], true)) $c['mode'] = $in['mode'];
+    if (isset($in['group']) && preg_match('/^(rotate|all|\d+-\d+)$/', (string)$in['group'])) $c['group'] = (string)$in['group'];
+    if (isset($in['theme']) && in_array($in['theme'], ['dark', 'light', 'fire', 'blue', 'green', 'custom'], true)) $c['theme'] = $in['theme'];
+    if (isset($in['title'])) $c['title'] = mb_substr(trim((string)$in['title']), 0, 80);
+    if (isset($in['mobileAuto'])) $c['mobileAuto'] = (bool)$in['mobileAuto'];
+    foreach ($d['colors'] as $k => $v) {
+        if (isset($in['colors'][$k]) && preg_match('/^#[0-9a-fA-F]{6}$/', (string)$in['colors'][$k])) $c['colors'][$k] = strtolower($in['colors'][$k]);
+    }
+    foreach ($d['show'] as $k => $v) {
+        if (isset($in['show'][$k])) $c['show'][$k] = (bool)$in['show'][$k];
+    }
+    return $c;
 }
 
 try {
     switch ($action) {
         /* ---------------- AUTH ---------------- */
         case 'login':
-            $u = q('SELECT * FROM ' . t('users') . ' WHERE username=? AND active=1', [trim((string)inp('username'))])->fetch();
+            $un = mb_substr(trim((string)inp('username')), 0, 64);
+            if (rate_limited('login', 20, 15, $un, 6)) json_err('Príliš veľa neúspešných pokusov. Skús to znova o 15 minút.', 429);
+            $u = q('SELECT * FROM ' . t('users') . ' WHERE username=? AND active=1', [$un])->fetch();
             if (!$u || !password_verify((string)inp('password'), $u['password_hash'])) {
+                rate_hit('login', $un);
                 usleep(700000);
                 json_err('Nesprávne meno alebo heslo.', 401);
             }
+            rate_clear('login', $un);
             if (password_needs_rehash($u['password_hash'], PASSWORD_DEFAULT)) {
                 q('UPDATE ' . t('users') . ' SET password_hash=? WHERE id=?', [password_hash((string)inp('password'), PASSWORD_DEFAULT), $u['id']]);
             }
@@ -128,6 +174,26 @@ try {
                 $out['device_token'] = $tok;
             }
             json_out($out);
+
+        case 'register':
+            if (!cfg('registration', true)) json_err('Registrácia je vypnutá.', 403);
+            if ((string)inp('website', '') !== '') json_err('Registrácia zlyhala.', 400); // honeypot proti botom
+            if (rate_limited('register', 5, 60)) json_err('Príliš veľa registrácií z tejto adresy. Skús neskôr.', 429);
+            $un = trim((string)inp('username'));
+            $name = mb_substr(trim((string)inp('name')), 0, 128);
+            $email = mb_substr(trim((string)inp('email')), 0, 190);
+            $pw = (string)inp('password');
+            if (!preg_match('/^[A-Za-z0-9._-]{3,32}$/', $un)) json_err('Prihlasovacie meno: 3–32 znakov (písmená bez diakritiky, čísla, . _ -).');
+            if ($name === '') json_err('Zadaj meno.');
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) json_err('Zadaj platný e-mail.');
+            if (strlen($pw) < 8) json_err('Heslo musí mať aspoň 8 znakov.');
+            if ($pw !== (string)inp('password2')) json_err('Heslá sa nezhodujú.');
+            if (q('SELECT id FROM ' . t('users') . ' WHERE username=?', [$un])->fetchColumn()) json_err('Toto prihlasovacie meno je obsadené.');
+            if (q('SELECT id FROM ' . t('users') . ' WHERE email=?', [$email])->fetchColumn()) json_err('Účet s týmto e-mailom už existuje.');
+            rate_hit('register', $un);
+            q('INSERT INTO ' . t('users') . " (username, password_hash, name, email, role, active) VALUES (?,?,?,?,'user',1)", [$un, password_hash($pw, PASSWORD_DEFAULT), $name, $email]);
+            login_user((int)db()->lastInsertId());
+            json_out(['ok' => true, 'csrf' => csrf_token()]);
 
         case 'device_login':
             $tok = (string)inp('device_token');
@@ -199,6 +265,11 @@ try {
             if (!$e || !entity_can($e)) json_err('Neznáma entita alebo nemáš oprávnenie.', 403);
             if ($action === 'entity_def') json_out(['ok' => true, 'def' => entity_public($e)]);
             if ($action === 'entity_list') json_out(['data' => entity_list($e)]);
+            if ($action !== 'entity_save' || inp('id')) {
+                if ($action !== 'entity_def' && $action !== 'entity_list' && !entity_can_row($e, (int)inp('id'))) {
+                    json_err('Tento záznam môže upravovať iba jeho autor.', 403);
+                }
+            }
             if ($action === 'entity_save') {
                 $id = inp('id') ? (int)inp('id') : null;
                 $id = entity_save($e, $id, (array)inp('data', []));
@@ -237,7 +308,7 @@ try {
                 $o += $places[$r['id']] ?? ['place' => null, 'league_place' => null, 'league_points' => null];
                 $out[] = $o;
             }
-            json_out(['data' => $out, 'base_attempt_id' => $res['event']['base_attempt_id'] ?? null]);
+            json_out(['data' => $out, 'base_attempt_id' => $res['event']['base_attempt_id'] ?? null, 'can_edit' => can_edit_event($eid)]);
 
         case 'attempt_save':
             $u = need_login();
@@ -253,7 +324,12 @@ try {
                 'flag_type_id' => (int)($d['flag_type_id'] ?? 0) ?: default_flag_id(),
                 'note' => trim((string)($d['note'] ?? '')),
             ];
-            if (!$fields['team_id']) json_err('Vyber družstvo.');
+            if (!$fields['team_id'] || !q('SELECT id FROM ' . t('teams') . ' WHERE id=?', [$fields['team_id']])->fetchColumn()) json_err('Vyber družstvo.');
+            foreach (['categ_type_id' => 'categ_types', 'sex_type_id' => 'sex_types', 'flag_type_id' => 'flag_types'] as $fk => $tbl) {
+                if ($fields[$fk] && !q('SELECT id FROM ' . t($tbl) . ' WHERE id=?', [$fields[$fk]])->fetchColumn()) json_err('Neplatná hodnota.');
+            }
+            $fields['team_label'] = mb_substr($fields['team_label'], 0, 32);
+            $fields['note'] = mb_substr($fields['note'], 0, 255);
             if ($id) {
                 $a = attempt_event_check($id);
                 $eid = (int)$a['event_id'];
@@ -261,7 +337,7 @@ try {
                 q('UPDATE ' . t('attempts') . " SET $sets WHERE id=?", array_merge(array_values($fields), [$id]));
             } else {
                 $eid = (int)inp('event_id');
-                if (!q('SELECT id FROM ' . t('events') . ' WHERE id=?', [$eid])->fetchColumn()) json_err('Udalosť neexistuje.');
+                need_event_owner($eid);
                 $fields['event_id'] = $eid;
                 $fields['created_by'] = $u['id'];
                 $fields['sort_order'] = (int)q('SELECT COALESCE(MAX(sort_order),0)+1 FROM ' . t('attempts') . ' WHERE event_id=?', [$eid])->fetchColumn();
@@ -290,7 +366,10 @@ try {
             if ($allowed[$field] === 'int') $v = ((int)$val) ?: null;
             elseif ($allowed[$field] === 'bool') $v = in_array($val, [1, '1', true, 'true', 'on'], true) ? 1 : 0;
             else $v = trim((string)$val);
+            $fkMap = ['team_id' => 'teams', 'categ_type_id' => 'categ_types', 'sex_type_id' => 'sex_types', 'flag_type_id' => 'flag_types'];
             if ($field === 'team_id' && !$v) json_err('Vyber družstvo.');
+            if (isset($fkMap[$field]) && $v && !q('SELECT id FROM ' . t($fkMap[$field]) . ' WHERE id=?', [$v])->fetchColumn()) json_err('Neplatná hodnota.');
+            if (is_string($v)) $v = mb_substr($v, 0, $field === 'team_label' ? 32 : 255);
             q('UPDATE ' . t('attempts') . " SET `$field`=? WHERE id=?", [$v, $id]);
             if ($field === 'flag_type_id') touch_last((int)$a['event_id'], $id);
             json_out(['ok' => true]);
@@ -305,8 +384,8 @@ try {
             json_out(['ok' => true]);
 
         case 'attempts_reorder':
-            need_login();
             $eid = (int)inp('event_id');
+            need_event_owner($eid);
             $ids = array_map('intval', (array)inp('ids', []));
             db()->beginTransaction();
             foreach ($ids as $i => $aid) {
@@ -318,7 +397,7 @@ try {
         case 'attempts_bulk_add':
             $u = need_login();
             $eid = (int)inp('event_id');
-            if (!q('SELECT id FROM ' . t('events') . ' WHERE id=?', [$eid])->fetchColumn()) json_err('Udalosť neexistuje.');
+            need_event_owner($eid);
             $teamIds = array_filter(array_map('intval', (array)inp('team_ids', [])));
             if (!$teamIds) json_err('Vyber aspoň jedno družstvo.');
             $order = (int)q('SELECT COALESCE(MAX(sort_order),0) FROM ' . t('attempts') . ' WHERE event_id=?', [$eid])->fetchColumn();
@@ -331,8 +410,8 @@ try {
             json_out(['ok' => true, 'count' => count($teamIds)]);
 
         case 'set_base':
-            need_login();
             $eid = (int)inp('event_id');
+            need_event_owner($eid);
             $aid = (int)inp('attempt_id') ?: null;
             if ($aid) {
                 $a = attempt_event_check($aid);
@@ -343,8 +422,8 @@ try {
 
         case 'base_next':
             // posunie základňu na ďalší pokus, ktorý ešte nebežal
-            need_login();
             $eid = (int)inp('event_id');
+            need_event_owner($eid);
             $ev = q('SELECT base_attempt_id FROM ' . t('events') . ' WHERE id=?', [$eid])->fetch();
             $next = next_attempts(event_attempts($eid), $ev['base_attempt_id'] ? (int)$ev['base_attempt_id'] : null, 1);
             $nid = $next ? (int)$next[0]['id'] : null;
@@ -352,11 +431,9 @@ try {
             json_out(['ok' => true, 'base_attempt_id' => $nid]);
 
         case 'live_config_save':
-            need_login();
             $eid = (int)inp('event_id');
-            $cfg = array_replace_recursive(live_default_config(), (array)inp('config', []));
-            $cfg['cols'] = max(1, min(12, (int)$cfg['cols']));
-            $cfg['rows'] = max(1, min(12, (int)$cfg['rows']));
+            need_event_owner($eid);
+            $cfg = live_sanitize((array)inp('config', []));
             q('UPDATE ' . t('events') . ' SET live_config=? WHERE id=?', [json_encode($cfg, JSON_UNESCAPED_UNICODE), $eid]);
             json_out(['ok' => true, 'config' => $cfg]);
 
@@ -380,7 +457,7 @@ try {
             if (!$res['event']) json_err('Udalosť neexistuje.', 404);
             $ev = $res['event'];
             $all = event_attempts($eid);
-            $cfg = array_replace_recursive(live_default_config(), json_decode((string)$ev['live_config'], true) ?: []);
+            $cfg = live_sanitize(json_decode((string)$ev['live_config'], true) ?: []);
             $baseId = $ev['base_attempt_id'] ? (int)$ev['base_attempt_id'] : null;
             $find = function (?int $id) use ($res, $all) {
                 if (!$id) return null;
@@ -410,7 +487,7 @@ try {
                 unset($g);
                 $out['groups'] = $res['groups'];
                 $out['start_list'] = array_map('attempt_row_out', $all);
-                $out['can_edit'] = (bool)current_user();
+                $out['can_edit'] = can_edit_event($eid);
                 $out['csrf'] = current_user() ? csrf_token() : null;
             }
             json_out($out);
@@ -444,6 +521,10 @@ try {
     if (db()->inTransaction()) db()->rollBack();
     error_log('[firesport_v3] ' . $e->getMessage());
     json_err(cfg('debug') ? $e->getMessage() : 'Chyba databázy.' . (str_contains($e->getMessage(), 'Duplicate') ? ' Záznam už existuje.' : ''), 500);
-} catch (Throwable $e) {
+} catch (RuntimeException $e) {
+    // očakávané chyby (validácia) – správa je určená používateľovi
     json_err($e->getMessage(), 400);
+} catch (Throwable $e) {
+    error_log('[firesport_v3] ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
+    json_err(cfg('debug') ? $e->getMessage() : 'Nastala chyba servera.', 500);
 }
