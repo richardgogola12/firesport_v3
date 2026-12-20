@@ -28,7 +28,8 @@ jobs:
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
             echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
           else
-            echo "::warning::Chýba secret ANDROID_KEYSTORE_B64 – APK bude podpísané debug kľúčom"
+            echo "::warning::Chýba secret ANDROID_KEYSTORE_B64 – APK sa zostaví len ako test (debug podpis) a NEVYDÁ sa"
+            echo "NO_RELEASE=1" >> "$GITHUB_ENV"
           fi
 
       - name: Build APK
@@ -44,7 +45,15 @@ jobs:
           ./gradlew assembleRelease --no-daemon
           cp app/build/outputs/apk/release/app-release.apk "firesport-${{ github.run_number }}.apk"
 
+      - name: Testovacie APK (bez release)
+        if: env.NO_RELEASE == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: firesport-apk-test
+          path: android/firesport-*.apk
+
       - name: GitHub Release
+        if: env.NO_RELEASE != '1'
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: ${{ github.event.head_commit.message }}
