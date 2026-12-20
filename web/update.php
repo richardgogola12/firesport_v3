@@ -70,7 +70,19 @@ $('#btnRun').on('click', async () => {
     $('#log').removeClass('d-none').text(`Hotovo. Verzia ${r.version}, súborov: ${r.files}, migrácie: ${(r.migrated || []).join(', ') || 'žiadne'}`);
     FS.toast('Aktualizované');
     setTimeout(() => location.reload(), 2000);
-  } catch (e) { FS.err(e); $('#btnRun').prop('disabled', false).text('Aktualizovať teraz'); }
+  } catch (e) {
+    // aj keď odpoveď zlyhala (napr. pri aktualizácii zo staršej verzie), over, či sa nová verzia nainštalovala
+    try {
+      const c = await FS.api('update_check', {}, 'GET');
+      if (!c.update_available) {
+        $('#log').removeClass('d-none').text('Hotovo. Nová verzia je nainštalovaná, databáza sa aktualizuje pri ďalšom načítaní.');
+        FS.toast('Aktualizované');
+        setTimeout(() => location.reload(), 2000);
+        return;
+      }
+    } catch (e2) { }
+    FS.err(e); $('#btnRun').prop('disabled', false).text('Aktualizovať teraz');
+  }
 });
 check();
 JS);

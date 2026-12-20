@@ -139,8 +139,12 @@ function updater_migrate_fresh(): array
     $code = file_get_contents(APP_ROOT . '/inc/schema.php');
     // premenuj funkcie, aby sa nebili s už načítanými
     $suffix = '_u' . substr(md5((string)microtime(true)), 0, 6);
-    $code = preg_replace('/function\s+(schema_\w+)\s*\(/', 'function $1' . $suffix . '(', $code);
-    $code = preg_replace('/\b(schema_(?:migrations|version|latest))\(\)/', '$1' . $suffix . '()', $code);
+    // všetky funkcie deklarované v súbore (schema_*, auto_migrate, …) aj ich volania dostanú príponu,
+    // inak by PHP skončilo chybou „Cannot redeclare“ (fatálna chyba = HTTP 500)
+    preg_match_all('/function\s+(\w+)\s*\(/', $code, $m);
+    foreach (array_unique($m[1]) as $fname) {
+        $code = preg_replace('/\b' . preg_quote($fname, '/') . '\s*\(/', $fname . $suffix . '(', $code);
+    }
     $tmp = APP_ROOT . '/var/cache/schema' . $suffix . '.php';
     file_put_contents($tmp, $code);
     require $tmp;
