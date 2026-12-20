@@ -287,11 +287,9 @@ try {
             }
             $allowed = ['team_id' => 'int', 'team_label' => 'str', 'is_league' => 'bool', 'is_competitive' => 'bool', 'categ_type_id' => 'int', 'sex_type_id' => 'int', 'flag_type_id' => 'int', 'note' => 'str'];
             if (!isset($allowed[$field])) json_err('Pole sa nedá upraviť.');
-            $v = match ($allowed[$field]) {
-                'int' => ((int)$val) ?: null,
-                'bool' => in_array($val, [1, '1', true, 'true', 'on'], true) ? 1 : 0,
-                default => trim((string)$val),
-            };
+            if ($allowed[$field] === 'int') $v = ((int)$val) ?: null;
+            elseif ($allowed[$field] === 'bool') $v = in_array($val, [1, '1', true, 'true', 'on'], true) ? 1 : 0;
+            else $v = trim((string)$val);
             if ($field === 'team_id' && !$v) json_err('Vyber družstvo.');
             q('UPDATE ' . t('attempts') . " SET `$field`=? WHERE id=?", [$v, $id]);
             if ($field === 'flag_type_id') touch_last((int)$a['event_id'], $id);
