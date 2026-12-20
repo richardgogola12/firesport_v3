@@ -1,0 +1,247 @@
+<?php
+declare(strict_types=1);
+
+define('APP_ROOT', dirname(__DIR__));
+define('APP_VERSION', trim((string)@file_get_contents(APP_ROOT . '/VERSION')) ?: 'dev');
+
+$cfgFile = APP_ROOT . '/config.local.php';
+if (!is_file($cfgFile)) {
+    if (basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'install.php') {
+        header('Location: install.php');
+        exit;
+    }
+    $CONFIG = require APP_ROOT . '/config.sample.php';
+    $CONFIG['_missing'] = true;
+} else {
+    $CONFIG = array_replace_recursive(require APP_ROOT . '/config.sample.php', require $cfgFile);
+}
+
+date_default_timezone_set($CONFIG['timezone'] ?? 'Europe/Bratislava');
+if (!empty($CONFIG['debug'])) {
+    ini_set('display_errors', '1');
+    error_reporting(E_ALL);
+} else {
+    ini_set('display_errors', '0');
+}
+
+function cfg(string $key, $default = null)
+{
+    global $CONFIG;
+    $v = $CONFIG;
+    foreach (explode('.', $key) as $k) {
+        if (!is_array($v) || !array_key_exists($k, $v)) return $default;
+        $v = $v[$k];
+    }
+    return $v;
+}
+
+/** Názov tabuľky s prefixom */
+function t(string $name): string
+{
+    return '`' . cfg('prefix', 'firesport_v3_') . $name . '`';
+}
+
+function db(): PDO
+{
+    static $pdo = null;
+    if ($pdo === null) {
+        $d = cfg('db');
+        $dsn = sprintf('mysql:host=%s;dbname=%s;charset=%s', $d['host'], $d['name'], $d['charset'] ?? 'utf8mb4');
+        $pdo = new PDO($dsn, $d['user'], $d['pass'], [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+            PDO::ATTR_STRINGIFY_FETCHES => false,
+        ]);
+        $pdo->exec("SET time_zone = '" . date('P') . "'");
+    }
+    return $pdo;
+}
+
+function q(string $sql, array $params = []): PDOStatement
+{
+    $st = db()->prepare($sql);
+    $st->execute($params);
+    return $st;
+}
+
+function h($s): string
+{
+    return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+}
+
+/** Základná cesta aplikácie (napr. /firesport/) – kvôli izolácii cookies */
+function base_path(): string
+{
+    $dir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/'));
+    $dir = rtrim($dir, '/') . '/';
+    return $dir;
+}
+
+function is_https(): bool
+{
+    return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https')
+        || (($_SERVER['SERVER_PORT'] ?? '') == 443);
+}
+
+function base_url(): string
+{
+    $u = (string)cfg('base_url', '');
+    if ($u !== '') return rtrim($u, '/');
+    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    return (is_https() ? 'https' : 'http') . '://' . $host . rtrim(base_path(), '/');
+}
+
+/**
+ * Izolovaná session – na serveri beží veľa projektov, preto:
+ *  - vlastný názov cookie,
+ *  - cookie platí len pre cestu tejto aplikácie,
+ *  - vlastný adresár pre session súbory (iný GC, žiadne miešanie s inými projektmi),
+ *  - všetky dáta pod kľúčom $_SESSION['fs3'].
+ */
+function session_start_isolated(bool $force = false): void
+{
+    if (session_status() === PHP_SESSION_ACTIVE) return;
+    // anonymných návštevníkov (výsledky, overlay) nezaťažujeme session súbormi
+    if (!$force && !isset($_COOKIE[cfg('session_name', 'FS3SESS')])) return;
+    $lifetime = (int)cfg('session_lifetime', 43200);
+    $savePath = APP_ROOT . '/var/sessions';
+    if (!is_dir($savePath)) @mkdir($savePath, 0700, true);
+    if (is_dir($savePath) && is_writable($savePath)) {
+        session_save_path($savePath);
+        ini_set('session.gc_probability', '1');
+        ini_set('session.gc_divisor', '100');
+    }
+    ini_set('session.gc_maxlifetime', (string)$lifetime);
+    ini_set('session.use_strict_mode', '1');
+    ini_set('session.use_only_cookies', '1');
+    session_name(cfg('session_name', 'FS3SESS'));
+    session_set_cookie_params([
+        'lifetime' => $lifetime,
+        'path' => base_path(),
+        'secure' => is_https(),
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+    if (!isset($_SESSION['fs3']) || !is_array($_SESSION['fs3'])) {
+        $_SESSION['fs3'] = [];
+    }
+}
+
+function sess(string $key, $default = null)
+{
+    return $_SESSION['fs3'][$key] ?? $default;
+}
+
+function sess_set(string $key, $value): void
+{
+    if (session_status() !== PHP_SESSION_ACTIVE) session_start_isolated(true);
+    $_SESSION['fs3'][$key] = $value;
+}
+
+function current_user(): ?array
+{
+    static $user = false;
+    if ($user !== false) return $user;
+    $id = sess('uid');
+    if (!$id) return $user = null;
+    try {
+        $user = q('SELECT id, username, name, role, active FROM ' . t('users') . ' WHERE id=?', [$id])->fetch() ?: null;
+    } catch (Throwable $e) {
+        $user = null;
+    }
+    if ($user && !$user['active']) $user = null;
+    return $user;
+}
+
+function is_admin(): bool
+{
+    $u = current_user();
+    return $u && $u['role'] === 'admin';
+}
+
+function login_user(int $userId): void
+{
+    session_start_isolated(true);
+    session_regenerate_id(true);
+    sess_set('uid', $userId);
+    sess_set('csrf', bin2hex(random_bytes(16)));
+    q('UPDATE ' . t('users') . ' SET last_login=NOW() WHERE id=?', [$userId]);
+}
+
+function logout_user(): void
+{
+    if (session_status() !== PHP_SESSION_ACTIVE) return;
+    $_SESSION['fs3'] = [];
+    session_regenerate_id(true);
+}
+
+function csrf_token(): string
+{
+    $t = sess('csrf');
+    if (!$t) {
+        $t = bin2hex(random_bytes(16));
+        sess_set('csrf', $t);
+    }
+    return $t;
+}
+
+function require_login_page(): array
+{
+    $u = current_user();
+    if (!$u) {
+        header('Location: login.php?next=' . urlencode($_SERVER['REQUEST_URI'] ?? ''));
+        exit;
+    }
+    return $u;
+}
+
+function require_admin_page(): array
+{
+    $u = require_login_page();
+    if ($u['role'] !== 'admin') {
+        http_response_code(403);
+        exit('Prístup len pre administrátora.');
+    }
+    return $u;
+}
+
+function json_out($data, int $code = 200): void
+{
+    http_response_code($code);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+
+function json_err(string $msg, int $code = 400): void
+{
+    json_out(['ok' => false, 'error' => $msg], $code);
+}
+
+function setting(string $key, $default = null)
+{
+    try {
+        $v = q('SELECT `value` FROM ' . t('settings') . ' WHERE `key`=?', [$key])->fetchColumn();
+        return $v === false ? $default : $v;
+    } catch (Throwable $e) {
+        return $default;
+    }
+}
+
+function setting_set(string $key, $value): void
+{
+    q('INSERT INTO ' . t('settings') . ' (`key`,`value`) VALUES (?,?) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)', [$key, (string)$value]);
+}
+
+/** Formát času 12.345 -> "12,34" */
+function fmt_time($v): string
+{
+    if ($v === null || $v === '') return '';
+    return number_format((float)$v, 2, ',', '');
+}
+
+require_once __DIR__ . '/schema.php';

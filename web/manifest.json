@@ -1,0 +1,9 @@
+{
+  "name": "Firesport",
+  "short_name": "Firesport",
+  "start_url": "./index.php",
+  "display": "standalone",
+  "background_color": "#f4f5f7",
+  "theme_color": "#b91c1c",
+  "icons": [{ "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

@@ -1,0 +1,6 @@
+# Firesport v3
+Options -Indexes
+<FilesMatch "^(config\.local\.php|config\.sample\.php|VERSION|.*\.md)$">
+  Require all denied
+</FilesMatch>
+RedirectMatch 403 ^.*/(inc|var)/

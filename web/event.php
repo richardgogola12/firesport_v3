@@ -1,0 +1,101 @@
+<?php
+require __DIR__ . '/inc/init.php';
+require_login_page();
+$id = (int)($_GET['id'] ?? 0);
+$ev = q('SELECT e.*, et.name AS type_name, CONCAT(l.name, " ", ls.year) AS season_name FROM ' . t('events') . ' e
+    LEFT JOIN ' . t('event_types') . ' et ON et.id=e.event_type_id
+    LEFT JOIN ' . t('league_seasons') . ' ls ON ls.id=e.league_season_id
+    LEFT JOIN ' . t('leagues') . ' l ON l.id=ls.league_id WHERE e.id=?', [$id])->fetch();
+if (!$ev) { http_response_code(404); exit('Udalosť neexistuje'); }
+page_header($ev['name1'], 'events');
+?>
+<div class="d-flex flex-wrap align-items-start gap-2 mb-3">
+  <div class="me-auto">
+    <div class="small text-muted"><?= h(date('j. n. Y', strtotime($ev['event_date']))) ?> · <?= h($ev['type_name']) ?><?= $ev['season_name'] ? ' · <i class="bi bi-trophy"></i> ' . h($ev['season_name']) : '' ?></div>
+    <h3 class="mb-0"><?= h($ev['name1']) ?></h3>
+    <div class="text-muted"><?= h($ev['name2']) ?> <?= $ev['place'] ? '· ' . h($ev['place']) : '' ?></div>
+  </div>
+  <div class="btn-group flex-wrap">
+    <a class="btn btn-outline-dark" href="results.php?id=<?= $id ?>"><i class="bi bi-list-ol"></i> <span class="hide-xs">Výsledky</span></a>
+    <a class="btn btn-outline-dark" href="live.php?id=<?= $id ?>" target="_blank"><i class="bi bi-grid-3x3"></i> <span class="hide-xs">Live</span></a>
+    <a class="btn btn-outline-dark" href="overlay.php?id=<?= $id ?>" target="_blank"><i class="bi bi-broadcast"></i> <span class="hide-xs">Overlay</span></a>
+  </div>
+</div>
+
+<!-- Základňa – rýchle zapisovanie času -->
+<div class="card shadow-sm mb-3 border-warning">
+  <div class="card-body py-2">
+    <div class="row g-2 align-items-center">
+      <div class="col-lg-4">
+        <div class="small text-muted"><i class="bi bi-geo-fill text-warning"></i> Na základni</div>
+        <div class="fs-5 fw-bold" id="baseName">—</div>
+        <div class="small text-muted" id="baseInfo"></div>
+      </div>
+      <div class="col-lg-5">
+        <form id="baseForm" class="row g-2 align-items-end">
+          <div id="baseTimes" class="col-auto d-flex gap-2"></div>
+          <div class="col"><label class="form-label small mb-0">Verdikt</label><select class="form-select" id="baseFlag"></select></div>
+          <div class="col-auto"><button class="btn btn-fs" type="submit" id="baseSave" disabled><i class="bi bi-check2"></i> Zapísať</button></div>
+        </form>
+      </div>
+      <div class="col-lg-3 text-lg-end">
+        <div class="small text-muted">Nasleduje: <b id="nextName">—</b></div>
+        <button class="btn btn-warning btn-sm mt-1" id="btnNext"><i class="bi bi-skip-forward-fill"></i> Ďalší na základňu</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="d-flex flex-wrap gap-2 mb-2">
+  <button class="btn btn-fs" id="btnAdd"><i class="bi bi-plus-lg"></i> Pridať pokus</button>
+  <button class="btn btn-outline-secondary" id="btnBulk"><i class="bi bi-people"></i> Hromadne pridať družstvá</button>
+  <div class="ms-auto small text-muted align-self-center"><i class="bi bi-grip-vertical"></i> poradie zmeníš potiahnutím · na bunku klikni pre úpravu</div>
+</div>
+<div class="card card-body p-2 shadow-sm">
+  <table id="att" class="table table-sm table-hover align-middle w-100">
+    <thead><tr id="attHead"></tr></thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<!-- Modal: pokus -->
+<div class="modal fade" id="mAttempt" tabindex="-1">
+  <div class="modal-dialog"><form class="modal-content" id="fAttempt">
+    <div class="modal-header"><h5 class="modal-title">Pokus</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+      <div class="row g-2">
+        <div class="col-9"><label class="form-label">Družstvo *</label><select class="form-select" name="team_id" required></select></div>
+        <div class="col-3"><label class="form-label">Označenie</label><input class="form-control" name="team_label" placeholder="A / B"></div>
+        <div class="col-6"><label class="form-label">Pohlavie</label><select class="form-select" name="sex_type_id"></select></div>
+        <div class="col-6"><label class="form-label">Kategória</label><select class="form-select" name="categ_type_id"></select></div>
+        <div class="col-6"><div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" name="is_competitive" id="ac1"><label class="form-check-label" for="ac1">Súťažný pokus</label></div></div>
+        <div class="col-6"><div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" name="is_league" id="ac2"><label class="form-check-label" for="ac2">Ligový pokus</label></div></div>
+        <div class="col-12"><hr class="my-1"></div>
+        <div class="col-12 d-flex gap-2" id="mTimes"></div>
+        <div class="col-12"><label class="form-label">Verdikt</label><select class="form-select" name="flag_type_id"></select></div>
+        <div class="col-12"><label class="form-label">Poznámka</label><input class="form-control" name="note"></div>
+      </div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Zrušiť</button><button class="btn btn-fs" type="submit">Uložiť</button></div>
+  </form></div>
+</div>
+
+<!-- Modal: hromadné pridanie -->
+<div class="modal fade" id="mBulk" tabindex="-1">
+  <div class="modal-dialog"><form class="modal-content" id="fBulk">
+    <div class="modal-header"><h5 class="modal-title">Hromadne pridať družstvá</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+      <label class="form-label">Družstvá (v poradí výberu)</label>
+      <select class="form-select" name="team_ids" multiple required></select>
+      <div class="row g-2 mt-2">
+        <div class="col-6"><label class="form-label">Pohlavie</label><select class="form-select" name="sex_type_id"></select></div>
+        <div class="col-6"><label class="form-label">Kategória</label><select class="form-select" name="categ_type_id"></select></div>
+        <div class="col-6"><div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" name="is_competitive" id="bc1" checked><label class="form-check-label" for="bc1">Súťažné</label></div></div>
+        <div class="col-6"><div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" name="is_league" id="bc2"><label class="form-check-label" for="bc2">Ligové</label></div></div>
+      </div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Zrušiť</button><button class="btn btn-fs" type="submit">Pridať</button></div>
+  </form></div>
+</div>
+<?php
+page_footer(['event.js'], 'FSEvent.init(' . json_encode(['id' => $id, 'league' => (bool)$ev['league_season_id']]) . ');');

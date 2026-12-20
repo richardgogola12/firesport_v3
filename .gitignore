@@ -1,0 +1,14 @@
+web/config.local.php
+web/var/sessions/*
+web/var/cache/*
+web/var/backup/
+!web/var/sessions/.gitkeep
+!web/var/cache/.gitkeep
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/*.jks
+android/keystore.properties
+*.apk
+.idea/

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fs_red">#B91C1C</color>
+    <color name="fs_dark">#7F1D1D</color>
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/fs_red</item>
+        <item name="colorPrimaryDark">@color/fs_dark</item>
+        <item name="colorAccent">@color/fs_red</item>
+        <item name="android:statusBarColor">@color/fs_dark</item>
+        <item name="android:windowBackground">@android:color/white</item>
+    </style>
+</resources>

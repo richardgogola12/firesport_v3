@@ -1,0 +1,202 @@
+<?php
+/**
+ * Databázové migrácie. Každá migrácia sa spustí iba raz (verzia v tabuľke settings).
+ * Nové zmeny DB vždy pridávaj na KONIEC poľa – autoupdate ich spustí automaticky.
+ */
+
+function schema_migrations(): array
+{
+    $E = 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_slovak_ci';
+    return [
+        1 => [
+            "CREATE TABLE IF NOT EXISTS " . t('settings') . " (
+                `key` VARCHAR(64) NOT NULL PRIMARY KEY,
+                `value` TEXT NULL
+            ) $E",
+            "CREATE TABLE IF NOT EXISTS " . t('users') . " (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                username VARCHAR(64) NOT NULL UNIQUE,
+                password_hash VARCHAR(255) NOT NULL,
+                name VARCHAR(128) NOT NULL DEFAULT '',
+                role ENUM('admin','user') NOT NULL DEFAULT 'user',
+                active TINYINT(1) NOT NULL DEFAULT 1,
+                last_login DATETIME NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+            ) $E",
+            "CREATE TABLE IF NOT EXISTS " . t('webauthn_credentials') . " (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                user_id INT UNSIGNED NOT NULL,
+                credential_id VARCHAR(512) NOT NULL,
+                public_key TEXT NOT NULL,
+                sign_count INT UNSIGNED NOT NULL DEFAULT 0,
+                name VARCHAR(128) NOT NULL DEFAULT '',
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                last_used DATETIME NULL,
+                UNIQUE KEY uq_cred (credential_id(255)),
+                KEY k_user (user_id)
+            ) $E",
+            "CREATE TABLE IF NOT EXISTS " . t('device_tokens') . " (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                user_id INT UNSIGNED NOT NULL,
+                token_hash CHAR(64) NOT NULL UNIQUE,
+                device_name VARCHAR(128) NOT NULL DEFAULT '',
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                last_used DATETIME NULL,
+                KEY k_user (user_id)
+            ) $E",
+            "CREATE TABLE IF NOT EXISTS " . t('teams') . " (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                name VARCHAR(128) NOT NULL,
+                city VARCHAR(128) NOT NULL DEFAULT '',
+                short_name VARCHAR(32) NOT NULL DEFAULT '',
+                active TINYINT(1) NOT NULL DEFAULT 1,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+            ) $E",
+            "CREATE TABLE IF NOT EXISTS " . t('event_types') . " (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                name VARCHAR(64) NOT NULL,
+                sort_order INT NOT NULL DEFAULT 0
+            ) $E",
+            "CREATE TABLE IF NOT EXISTS " . t('time_types') . " (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                code VARCHAR(16) NOT NULL UNIQUE,
+                name VARCHAR(64) NOT NULL DEFAULT '',
+                sort_order INT NOT NULL DEFAULT 0
+            ) $E",
+            "CREATE TABLE IF NOT EXISTS " . t('sex_types') . " (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                code VARCHAR(8) NOT NULL UNIQUE,
+                name VARCHAR(64) NOT NULL DEFAULT '',
+                sort_order INT NOT NULL DEFAULT 0
+            ) $E",
+            "CREATE TABLE IF NOT EXISTS " . t('categ_types') . " (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                code VARCHAR(8) NOT NULL UNIQUE,
+                name VARCHAR(64) NOT NULL DEFAULT '',
+                sort_order INT NOT NULL DEFAULT 0
+            ) $E",
+            "CREATE TABLE IF NOT EXISTS " . t('flag_types') . " (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                code VARCHAR(8) NOT NULL UNIQUE,
+                name VARCHAR(64) NOT NULL DEFAULT '',
+                is_valid TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'pokus s platným časom – vstupuje do poradia',
+                is_pending TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'ešte nebežali',
+                color VARCHAR(16) NOT NULL DEFAULT 'secondary',
+                sort_order INT NOT NULL DEFAULT 0
+            ) $E",
+            "CREATE TABLE IF NOT EXISTS " . t('leagues') . " (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                name VARCHAR(128) NOT NULL,
+                short_name VARCHAR(32) NOT NULL DEFAULT ''
+            ) $E",
+            "CREATE TABLE IF NOT EXISTS " . t('league_seasons') . " (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                league_id INT UNSIGNED NOT NULL,
+                year SMALLINT NOT NULL,
+                name VARCHAR(128) NOT NULL DEFAULT '',
+                active TINYINT(1) NOT NULL DEFAULT 1,
+                KEY k_league (league_id)
+            ) $E",
+            "CREATE TABLE IF NOT EXISTS " . t('league_points') . " (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                season_id INT UNSIGNED NOT NULL,
+                place SMALLINT NOT NULL,
+                points DECIMAL(6,2) NOT NULL DEFAULT 0,
+                UNIQUE KEY uq_sp (season_id, place)
+            ) $E",
+            "CREATE TABLE IF NOT EXISTS " . t('events') . " (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                name1 VARCHAR(160) NOT NULL,
+                name2 VARCHAR(160) NOT NULL DEFAULT '',
+                event_date DATE NOT NULL,
+                start_time TIME NULL,
+                place VARCHAR(160) NOT NULL DEFAULT '',
+                organizer VARCHAR(160) NOT NULL DEFAULT '',
+                entry_fee DECIMAL(8,2) NULL,
+                event_type_id INT UNSIGNED NULL,
+                league_season_id INT UNSIGNED NULL,
+                note TEXT NULL,
+                base_attempt_id INT UNSIGNED NULL COMMENT 'pokus na základni',
+                last_attempt_id INT UNSIGNED NULL COMMENT 'naposledy zapísaný čas',
+                live_config TEXT NULL,
+                created_by INT UNSIGNED NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                KEY k_date (event_date)
+            ) $E",
+            "CREATE TABLE IF NOT EXISTS " . t('attempts') . " (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                event_id INT UNSIGNED NOT NULL,
+                team_id INT UNSIGNED NOT NULL,
+                team_label VARCHAR(32) NOT NULL DEFAULT '' COMMENT 'napr. A / B',
+                sort_order INT NOT NULL DEFAULT 0,
+                is_league TINYINT(1) NOT NULL DEFAULT 0,
+                is_competitive TINYINT(1) NOT NULL DEFAULT 1,
+                categ_type_id INT UNSIGNED NULL,
+                sex_type_id INT UNSIGNED NULL,
+                flag_type_id INT UNSIGNED NULL,
+                final_time DECIMAL(8,3) NULL COMMENT 'väčší z časov (LP/PP)',
+                best_time DECIMAL(8,3) NULL COMMENT 'menší z časov – rozhoduje pri rovnosti',
+                note VARCHAR(255) NOT NULL DEFAULT '',
+                created_by INT UNSIGNED NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                KEY k_event (event_id, sort_order)
+            ) $E",
+            "CREATE TABLE IF NOT EXISTS " . t('attempt_times') . " (
+                attempt_id INT UNSIGNED NOT NULL,
+                time_type_id INT UNSIGNED NOT NULL,
+                time_value DECIMAL(8,3) NULL,
+                PRIMARY KEY (attempt_id, time_type_id)
+            ) $E",
+        ],
+        // 2: základné číselníky podľa zadania
+        2 => [
+            "INSERT IGNORE INTO " . t('time_types') . " (code,name,sort_order) VALUES ('LP','Ľavý prúd',1),('PP','Pravý prúd',2)",
+            "INSERT IGNORE INTO " . t('sex_types') . " (code,name,sort_order) VALUES ('M','Muži',1),('Z','Ženy',2)",
+            "INSERT IGNORE INTO " . t('categ_types') . " (code,name,sort_order) VALUES ('S','Šport',1),('K','Klasika',2)",
+            "INSERT IGNORE INTO " . t('flag_types') . " (code,name,is_valid,is_pending,color,sort_order) VALUES
+                ('N/A','Ešte nebežali',0,1,'secondary',4),
+                ('OK','Úspešný pokus',1,0,'success',1),
+                ('NP','Nedokončený pokus',0,0,'warning',2),
+                ('D','Diskvalifikácia',0,0,'danger',3)",
+        ],
+    ];
+}
+
+function schema_version(): int
+{
+    try {
+        $v = q('SELECT `value` FROM ' . t('settings') . " WHERE `key`='schema_version'")->fetchColumn();
+        return (int)$v;
+    } catch (Throwable $e) {
+        return 0;
+    }
+}
+
+/** Spustí všetky nové migrácie. Vráti zoznam spustených verzií. */
+function schema_migrate(): array
+{
+    $done = [];
+    $current = schema_version();
+    foreach (schema_migrations() as $ver => $stmts) {
+        if ($ver <= $current) continue;
+        foreach ($stmts as $sql) {
+            db()->exec($sql);
+        }
+        setting_set('schema_version', $ver);
+        $done[] = $ver;
+    }
+    // event_types sú bez UNIQUE – doplň len ak je tabuľka prázdna
+    if (in_array(2, $done, true)) {
+        if (!(int)q('SELECT COUNT(*) FROM ' . t('event_types'))->fetchColumn()) {
+            q('INSERT INTO ' . t('event_types') . " (name,sort_order) VALUES ('Súťaž',1),('Tréning',2)");
+        }
+    }
+    return $done;
+}
+
+function schema_latest(): int
+{
+    return max(array_keys(schema_migrations()));
+}

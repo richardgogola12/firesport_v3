@@ -1,0 +1,191 @@
+/* Editor pokusov udalosti */
+window.FSEvent = (function () {
+  'use strict';
+  let EV, L, dt, baseId = null, rows = [];
+  const opt = (list, withEmpty = true) => (withEmpty ? '<option value=""></option>' : '') + list.map(o => `<option value="${o.id}">${FS.esc(o.text)}</option>`).join('');
+  const flagById = (id) => L.flags.find(f => String(f.id) === String(id));
+  const flagBadge = (r) => r.flag_code ? `<span class="badge text-bg-${FS.esc(r.flag_color || 'secondary')}" title="${FS.esc(r.flag_name)}">${FS.esc(r.flag_code)}</span>` : '';
+  const editing = () => $('#att .inline-editor').length > 0 || $('.modal.show').length > 0;
+
+  async function init(cfg) {
+    EV = cfg;
+    L = await FS.api('lookups', {}, 'GET');
+    buildTable();
+    buildForms();
+    setInterval(() => { if (!editing() && !document.hidden) dt.ajax.reload(null, false); }, 15000);
+  }
+
+  function buildTable() {
+    const cols = [
+      { title: '', data: null, className: 'text-center', render: () => '<i class="bi bi-grip-vertical drag-handle"></i>', width: '20px' },
+      { title: '#', data: 'start_no', className: 'text-muted' },
+      { title: 'Družstvo', data: 'team_id', className: 'editable fw-semibold', f: { type: 'select', options: L.teams, required: true }, render: (d, t, r) => FS.esc(r.team_display) + (r.note ? ` <i class="bi bi-chat-left-text text-muted" title="${FS.esc(r.note)}"></i>` : '') },
+      { title: 'Pohl.', data: 'sex_type_id', className: 'editable', f: { type: 'select', options: L.sex }, render: (d, t, r) => FS.esc(r.sex_code || '') },
+      { title: 'Kat.', data: 'categ_type_id', className: 'editable', f: { type: 'select', options: L.categ }, render: (d, t, r) => FS.esc(r.categ_code || '') },
+      { title: 'Súť.', data: 'is_competitive', className: 'editable text-center', f: { type: 'bool' }, render: d => d ? '<i class="bi bi-check-square-fill text-success"></i>' : '<i class="bi bi-square text-muted"></i>' },
+    ];
+    if (EV.league) cols.push({ title: 'Liga', data: 'is_league', className: 'editable text-center', f: { type: 'bool' }, render: d => d ? '<i class="bi bi-trophy-fill text-warning"></i>' : '<i class="bi bi-dash text-muted"></i>' });
+    L.time_types.forEach(tt => cols.push({ title: tt.code, data: 'time_' + tt.id, className: 'editable time-cell text-end', f: { type: 'time' }, render: d => FS.fmtTime(d) }));
+    cols.push({ title: 'Výsl.', data: 'final_time', className: 'final-time text-end', render: (d, t, r) => r.is_valid ? FS.fmtTime(d) : '' });
+    cols.push({ title: 'Verdikt', data: 'flag_type_id', className: 'editable text-center', f: { type: 'select', options: L.flags.map(f => ({ id: f.id, text: f.code + ' – ' + f.text })) }, render: (d, t, r) => flagBadge(r) });
+    cols.push({ title: 'Miesto', data: 'place', className: 'text-center', render: d => d ? `<span class="place-badge">${d}.</span>` : '' });
+    if (EV.league) cols.push({ title: 'Body', data: 'league_points', className: 'text-center', render: (d, t, r) => r.league_place ? `<span class="badge text-bg-warning">${Number(d)}</span>` : '' });
+    cols.push({
+      title: '', data: null, className: 'text-end text-nowrap', render: (d, t, r) =>
+        `<button class="btn btn-sm ${String(r.id) === String(baseId) ? 'btn-warning' : 'btn-outline-warning'}" data-act="base" title="Na základňu"><i class="bi bi-geo-fill"></i></button> ` +
+        `<button class="btn btn-sm btn-outline-secondary" data-act="edit" title="Upraviť"><i class="bi bi-pencil"></i></button> ` +
+        `<button class="btn btn-sm btn-outline-danger" data-act="del" title="Zmazať"><i class="bi bi-trash"></i></button>`
+    });
+
+    dt = new DataTable('#att', {
+      ajax: { url: 'api.php?action=attempts&event_id=' + EV.id, dataSrc: (j) => { baseId = j.base_attempt_id; rows = j.data; updateBase(); return j.data; } },
+      columns: cols.map(c => Object.assign({ defaultContent: '', orderable: false }, c)),
+      ordering: false, paging: false, info: false, language: FS.dtLang, scrollX: true,
+      layout: { topStart: null, topEnd: 'search' },
+      rowCallback: (tr, r) => { tr.dataset.id = r.id; tr.classList.toggle('on-base', String(r.id) === String(baseId)); tr.classList.toggle('opacity-50', !r.is_competitive); },
+    });
+
+    // drag & drop poradia
+    Sortable.create(document.querySelector('#att tbody'), {
+      handle: '.drag-handle', animation: 150,
+      onEnd: async () => {
+        const ids = [...document.querySelectorAll('#att tbody tr')].map(tr => tr.dataset.id).filter(Boolean);
+        try { await FS.api('attempts_reorder', { event_id: EV.id, ids }); FS.toast('Poradie uložené'); } catch (e) { FS.err(e); }
+        dt.ajax.reload(null, false);
+      }
+    });
+
+    // inline edit
+    $('#att').on('click', 'td.editable', function (e) {
+      if ($(e.target).closest('.inline-editor, .select2').length) return;
+      const idx = dt.cell(this).index(); if (!idx) return;
+      const c = cols[idx.column]; const r = dt.row(this).data();
+      let val = r[c.data];
+      if (c.f.type === 'time') val = val === null || val === undefined ? '' : FS.fmtTime(val);
+      FS.inlineEdit(this, c.f, val, async (v) => {
+        await FS.api('attempt_field', { id: r.id, field: c.data, value: v });
+        dt.ajax.reload(null, false);
+      });
+    });
+    $('#att').on('click', '[data-act]', async function () {
+      const r = dt.row($(this).closest('tr')).data();
+      const act = this.dataset.act;
+      if (act === 'edit') openAttempt(r);
+      if (act === 'base') { await setBase(String(r.id) === String(baseId) ? null : r.id); }
+      if (act === 'del') {
+        if (!await FS.confirm('Zmazať pokus družstva ' + r.team_display + '?')) return;
+        try { await FS.api('attempt_delete', { id: r.id }); FS.toast('Zmazané'); dt.ajax.reload(null, false); } catch (e) { FS.err(e); }
+      }
+    });
+  }
+
+  async function setBase(id) {
+    try { await FS.api('set_base', { event_id: EV.id, attempt_id: id }); dt.ajax.reload(null, false); } catch (e) { FS.err(e); }
+  }
+
+  function updateBase() {
+    const b = rows.find(r => String(r.id) === String(baseId));
+    $('#baseName').text(b ? b.team_display : '—');
+    $('#baseInfo').text(b ? [b.sex_name, b.categ_name, b.is_league ? 'ligový' : '', b.is_competitive ? '' : 'nesúťažný'].filter(Boolean).join(' · ') : 'Vyber pokus tlačidlom so špendlíkom');
+    $('#baseSave').prop('disabled', !b);
+    const $t = $('#baseTimes');
+    if (!$t.children().length) {
+      L.time_types.forEach(tt => $t.append(`<div><label class="form-label small mb-0">${FS.esc(tt.code)}</label><input class="form-control time-cell" style="width:90px" inputmode="decimal" data-tt="${tt.id}"></div>`));
+      $('#baseFlag').html(opt(L.flags.map(f => ({ id: f.id, text: f.code + ' – ' + f.text })), true));
+    }
+    if (!$t.find('input:focus').length && !$('#baseFlag:focus').length) {
+      L.time_types.forEach(tt => $t.find(`[data-tt="${tt.id}"]`).val(b && b['time_' + tt.id] !== null ? FS.fmtTime(b['time_' + tt.id]) : ''));
+      $('#baseFlag').val(b && !flagById(b.flag_type_id)?.is_pending ? b.flag_type_id : '');
+    }
+    // ďalší
+    let after = !b, nx = null;
+    for (const r of rows) {
+      if (!after) { if (String(r.id) === String(baseId)) after = true; continue; }
+      if (r.is_pending) { nx = r; break; }
+    }
+    $('#nextName').text(nx ? nx.team_display : '—');
+  }
+
+  function buildForms() {
+    const $f = $('#fAttempt');
+    $f.find('[name=team_id]').html(opt(L.teams));
+    $f.find('[name=sex_type_id]').html(opt(L.sex));
+    $f.find('[name=categ_type_id]').html(opt(L.categ));
+    $f.find('[name=flag_type_id]').html(opt(L.flags.map(f => ({ id: f.id, text: f.code + ' – ' + f.text }))));
+    L.time_types.forEach(tt => $('#mTimes').append(`<div class="flex-fill"><label class="form-label">${FS.esc(tt.code)} <small class="text-muted">${FS.esc(tt.name)}</small></label><input class="form-control time-cell" inputmode="decimal" name="time_${tt.id}" placeholder="0,00"></div>`));
+    $f.find('select').each(function () { FS.select2($(this), { dropdownParent: $('#mAttempt'), allowClear: !this.required, placeholder: '' }); });
+
+    const $b = $('#fBulk');
+    $b.find('[name=team_ids]').html(opt(L.teams, false));
+    $b.find('[name=sex_type_id]').html(opt(L.sex));
+    $b.find('[name=categ_type_id]').html(opt(L.categ));
+    $b.find('select').each(function () { FS.select2($(this), { dropdownParent: $('#mBulk'), allowClear: !this.multiple, placeholder: '', closeOnSelect: !this.multiple }); });
+    // zachovaj poradie výberu
+    $b.find('[name=team_ids]').on('select2:select', function (e) {
+      const $o = $(this).find(`option[value="${e.params.data.id}"]`); $o.detach(); $(this).append($o).trigger('change');
+    });
+
+    let editId = null;
+    const mA = new bootstrap.Modal('#mAttempt');
+    window.openAttempt = openAttempt;
+    function openAttempt(r) {
+      editId = r ? r.id : null;
+      const last = rows[rows.length - 1];
+      $f.find('[name=team_id]').val(r ? r.team_id : '').trigger('change');
+      $f.find('[name=team_label]').val(r ? r.team_label : '');
+      $f.find('[name=sex_type_id]').val(r ? r.sex_type_id : (last ? last.sex_type_id : '')).trigger('change');
+      $f.find('[name=categ_type_id]').val(r ? r.categ_type_id : (last ? last.categ_type_id : '')).trigger('change');
+      $f.find('[name=is_competitive]').prop('checked', r ? !!r.is_competitive : true);
+      $f.find('[name=is_league]').prop('checked', r ? !!r.is_league : (EV.league && last ? !!last.is_league : false));
+      $f.find('[name=is_league]').closest('.col-6').toggle(EV.league);
+      L.time_types.forEach(tt => $f.find(`[name=time_${tt.id}]`).val(r && r['time_' + tt.id] !== null ? FS.fmtTime(r['time_' + tt.id]) : ''));
+      $f.find('[name=flag_type_id]').val(r ? r.flag_type_id : '').trigger('change');
+      $f.find('[name=note]').val(r ? r.note : '');
+      $('#mAttempt .modal-title').text(r ? 'Upraviť pokus' : 'Nový pokus');
+      mA.show();
+    }
+    $f.on('submit', async (e) => {
+      e.preventDefault();
+      const data = {};
+      $f.serializeArray().forEach(x => data[x.name] = x.value);
+      data.is_competitive = $f.find('[name=is_competitive]').is(':checked') ? 1 : 0;
+      data.is_league = $f.find('[name=is_league]').is(':checked') ? 1 : 0;
+      try { await FS.api('attempt_save', { id: editId, event_id: EV.id, data }); mA.hide(); FS.toast('Uložené'); dt.ajax.reload(null, false); } catch (err) { FS.err(err); }
+    });
+    $('#btnAdd').on('click', () => openAttempt(null));
+
+    const mB = new bootstrap.Modal('#mBulk');
+    $('#btnBulk').on('click', () => { $b.find('[name=team_ids]').val(null).trigger('change'); mB.show(); });
+    $b.on('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const r = await FS.api('attempts_bulk_add', {
+          event_id: EV.id, team_ids: $b.find('[name=team_ids]').val(),
+          sex_type_id: $b.find('[name=sex_type_id]').val(), categ_type_id: $b.find('[name=categ_type_id]').val(),
+          is_competitive: $b.find('[name=is_competitive]').is(':checked') ? 1 : 0, is_league: $b.find('[name=is_league]').is(':checked') ? 1 : 0,
+        });
+        mB.hide(); FS.toast('Pridané: ' + r.count); dt.ajax.reload(null, false);
+      } catch (err) { FS.err(err); }
+    });
+
+    // základňa
+    $('#baseForm').on('submit', async (e) => {
+      e.preventDefault();
+      if (!baseId) return;
+      const b = rows.find(r => String(r.id) === String(baseId));
+      const data = { team_id: b.team_id, team_label: b.team_label, sex_type_id: b.sex_type_id, categ_type_id: b.categ_type_id, is_competitive: b.is_competitive, is_league: b.is_league, note: b.note, flag_type_id: $('#baseFlag').val() };
+      $('#baseTimes input').each(function () { data['time_' + this.dataset.tt] = this.value; });
+      try {
+        await FS.api('attempt_save', { id: baseId, event_id: EV.id, data });
+        FS.toast('Čas zapísaný');
+        $('#baseTimes input').val(''); $('#baseFlag').val('');
+        await FS.api('base_next', { event_id: EV.id });
+        dt.ajax.reload(null, false);
+      } catch (err) { FS.err(err); }
+    });
+    $('#btnNext').on('click', async () => { try { await FS.api('base_next', { event_id: EV.id }); dt.ajax.reload(null, false); } catch (e) { FS.err(e); } });
+  }
+
+  function openAttempt(r) { window.openAttempt(r); }
+  return { init };
+})();
