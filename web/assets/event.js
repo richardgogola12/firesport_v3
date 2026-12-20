@@ -19,16 +19,16 @@ window.FSEvent = (function () {
     const cols = [
       { title: '', data: null, className: 'text-center no-export', render: () => '<i class="bi bi-grip-vertical drag-handle"></i>', width: '20px' },
       { title: '#', data: 'start_no', className: 'text-muted' },
-      { title: 'Družstvo', data: 'team_id', className: 'editable fw-semibold', f: { type: 'select', options: L.teams, required: true }, flt: { type: 'text' }, render: (d, t, r) => t === 'filter' || t === 'sort' ? r.team_display : FS.esc(r.team_display) + (r.note ? ` <i class="bi bi-chat-left-text text-muted" title="${FS.esc(r.note)}"></i>` : '') },
-      { title: 'Pohl.', data: 'sex_type_id', className: 'editable', f: { type: 'select', options: L.sex }, render: (d, t, r) => FS.esc(r.sex_code || ''), flt: { type: 'select', options: L.sex.map(x => ({ text: x.code })) } },
-      { title: 'Kat.', data: 'categ_type_id', className: 'editable', f: { type: 'select', options: L.categ }, render: (d, t, r) => FS.esc(r.categ_code || ''), flt: { type: 'select', options: L.categ.map(x => ({ text: x.code })) } },
-      { title: 'Súť.', data: 'is_competitive', className: 'editable text-center', f: { type: 'bool' }, flt: { type: 'bool' }, render: (d, t) => t === 'filter' ? (d ? '1' : '0') : (d ? '<i class="bi bi-check-square-fill text-success"></i>' : '<i class="bi bi-square text-muted"></i>') },
+      { title: 'Družstvo', data: 'team_id', className: 'fw-semibold', f: { type: 'select', options: L.teams, required: true }, flt: { type: 'text' }, render: (d, t, r) => t === 'filter' || t === 'sort' ? r.team_display : FS.esc(r.team_display) + (r.note ? ` <i class="bi bi-chat-left-text text-muted" title="${FS.esc(r.note)}"></i>` : '') },
+      { title: 'Pohl.', data: 'sex_type_id', className: '', f: { type: 'select', options: L.sex }, render: (d, t, r) => FS.esc(r.sex_code || ''), flt: { type: 'select', options: L.sex.map(x => ({ text: x.code })) } },
+      { title: 'Kat.', data: 'categ_type_id', className: '', f: { type: 'select', options: L.categ }, render: (d, t, r) => FS.esc(r.categ_code || ''), flt: { type: 'select', options: L.categ.map(x => ({ text: x.code })) } },
+      { title: 'Súť.', data: 'is_competitive', className: 'text-center', f: { type: 'bool' }, flt: { type: 'bool' }, render: (d, t) => t === 'filter' ? (d ? '1' : '0') : (d ? '<i class="bi bi-check-square-fill text-success"></i>' : '<i class="bi bi-square text-muted"></i>') },
     ];
-    cols.push({ title: 'Štart.', data: 'is_paid', className: 'editable text-center', f: { type: 'bool' }, flt: { type: 'bool' }, render: (d, t) => t === 'export' ? (Number(d) ? 'zaplatené' : 'nezaplatené') : t === 'filter' ? (Number(d) ? '1' : '0') : (Number(d) ? '<i class="bi bi-cash-coin text-success" title="Štartovné zaplatené"></i>' : '<i class="bi bi-cash text-danger opacity-50" title="Nezaplatené"></i>') });
-    if (EV.league) cols.push({ title: 'Liga', data: 'is_league', className: 'editable text-center', f: { type: 'bool' }, flt: { type: 'bool' }, render: (d, t) => t === 'filter' ? (d ? '1' : '0') : (d ? '<i class="bi bi-trophy-fill text-warning"></i>' : '<i class="bi bi-dash text-muted"></i>') });
-    L.time_types.forEach(tt => cols.push({ title: tt.code, data: 'time_' + tt.id, className: 'editable time-cell text-end', f: { type: 'time' }, render: d => FS.fmtTime(d) }));
+    cols.push({ title: 'Štart.', data: 'is_paid', className: 'text-center', f: { type: 'bool' }, flt: { type: 'bool' }, render: (d, t) => t === 'export' ? (Number(d) ? 'zaplatené' : 'nezaplatené') : t === 'filter' ? (Number(d) ? '1' : '0') : (Number(d) ? '<i class="bi bi-cash-coin text-success" title="Štartovné zaplatené"></i>' : '<i class="bi bi-cash text-danger opacity-50" title="Nezaplatené"></i>') });
+    if (EV.league) cols.push({ title: 'Liga', data: 'is_league', className: 'text-center', f: { type: 'bool' }, flt: { type: 'bool' }, render: (d, t) => t === 'filter' ? (d ? '1' : '0') : (d ? '<i class="bi bi-trophy-fill text-warning"></i>' : '<i class="bi bi-dash text-muted"></i>') });
+    L.time_types.forEach(tt => cols.push({ title: tt.code, data: 'time_' + tt.id, className: 'time-cell text-end', f: { type: 'time' }, render: d => FS.fmtTime(d) }));
     cols.push({ title: 'Výsl.', data: 'final_time', className: 'final-time text-end', render: (d, t, r) => r.is_valid ? FS.fmtTime(d) : '' });
-    cols.push({ title: 'Verdikt', data: 'flag_type_id', className: 'editable text-center', f: { type: 'select', options: L.flags.map(f => ({ id: f.id, text: f.code + ' – ' + f.text })) }, render: (d, t, r) => t === 'filter' ? (r.flag_code || '') : flagBadge(r), flt: { type: 'select', options: L.flags.map(x => ({ text: x.code })) } });
+    cols.push({ title: 'Verdikt', data: 'flag_type_id', className: 'text-center', f: { type: 'select', options: L.flags.map(f => ({ id: f.id, text: f.code + ' – ' + f.text })) }, render: (d, t, r) => t === 'filter' ? (r.flag_code || '') : flagBadge(r), flt: { type: 'select', options: L.flags.map(x => ({ text: x.code })) } });
     cols.push({ title: 'Miesto', data: 'place', className: 'text-center', render: d => d ? `<span class="place-badge place-${d}">${d}</span>` : '' });
     if (EV.league) cols.push({ title: 'Body', data: 'league_points', className: 'text-center', render: (d, t, r) => r.league_place ? `<span class="badge text-bg-warning">${Number(d)}</span>` : '' });
     cols.push({
@@ -57,17 +57,10 @@ window.FSEvent = (function () {
       }
     });
 
-    // inline edit
-    $('#att').on('click', 'td.editable', function (e) {
-      if ($(e.target).closest('.inline-editor, .select2').length) return;
-      const idx = dt.cell(this).index(); if (!idx) return;
-      const c = cols[idx.column]; const r = dt.row(this).data();
-      let val = r[c.data];
-      if (c.f.type === 'time') val = val === null || val === undefined ? '' : FS.fmtTime(val);
-      FS.inlineEdit(this, c.f, val, async (v) => {
-        await FS.api('attempt_field', { id: r.id, field: c.data, value: v });
-        dt.ajax.reload(null, false);
-      });
+    // inline úprava je v tabuľke pokusov vypnutá – dvojklik na riadok otvorí okno úpravy
+    $('#att').on('dblclick', 'tbody tr', function (e) {
+      if ($(e.target).closest('button, .drag-handle').length) return;
+      const r = dt.row(this).data(); if (r) openAttempt(r);
     });
     $('#att').on('click', '[data-act]', async function () {
       const r = dt.row($(this).closest('tr')).data();

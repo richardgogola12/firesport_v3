@@ -56,7 +56,7 @@ page_header($ev['name1'], 'events');
 <div class="d-flex flex-wrap gap-2 mb-2">
   <button class="btn btn-fs" id="btnAdd"><i class="bi bi-plus-lg"></i> Pridať pokus</button>
   <button class="btn btn-outline-secondary" id="btnBulk"><i class="bi bi-people"></i> Hromadne pridať družstvá</button>
-  <div class="ms-auto small text-muted align-self-center"><i class="bi bi-grip-vertical"></i> poradie zmeníš potiahnutím · na bunku klikni pre úpravu</div>
+  <div class="ms-auto small text-muted align-self-center"><i class="bi bi-grip-vertical"></i> poradie zmeníš potiahnutím · dvojklik na riadok alebo ceruzka = úprava</div>
 </div>
 <div class="card fs-card"><div class="card-body p-2 p-md-3">
   <table id="att" class="table table-sm table-hover align-middle w-100">
