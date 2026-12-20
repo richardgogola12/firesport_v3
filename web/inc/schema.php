@@ -174,6 +174,10 @@ function schema_migrations(): array
                 KEY k_user (username, kind, created_at)
             ) $E",
         ],
+        // 4: zaplatené štartovné pri pokuse
+        4 => [
+            "ALTER TABLE " . t('attempts') . " ADD COLUMN is_paid TINYINT(1) NOT NULL DEFAULT 0 AFTER is_competitive",
+        ],
     ];
 }
 

@@ -1,9 +1,9 @@
 # Firesport v3
 
-Web a Android aplikácia pre hasičský šport (požiarny útok): udalosti, pokusy, výsledkové listiny, ligové bodovanie, live tabuľka a stream overlay.
+Webová aplikácia pre hasičský šport (požiarny útok): udalosti, pokusy, výsledkové listiny, ligové bodovanie, live tabuľka a stream overlay.
 
 - `web/` – PHP 8 + MySQL + Bootstrap 5 + DataTables (AJAX, inline edit, modal) + Select2. Knižnice sú lokálne v `web/assets/vendor` (funguje aj bez CDN).
-- `android/` – Android aplikácia (Kotlin, WebView) s prihlásením odtlačkom prsta a autoupdate z GitHub Releases.
+- Android aplikácia bola zrušená – všetko beží ako responzívny web (prihlásenie odtlačkom prsta cez WebAuthn funguje aj v mobilnom prehliadači).
 
 ## Inštalácia webu
 
@@ -26,7 +26,9 @@ Stiahne vetvu `main` z GitHubu, prepíše súbory (okrem `config.local.php` a `v
 ## Používatelia a oprávnenia
 - Registrácia (`register.php`) – vypnúť sa dá v `config.local.php`: `'registration' => false`.
 - Udalosť a všetko k nej (pokusy, časy, poradie, základňa, nastavenie live tabuľky) môže upravovať **iba používateľ, ktorý ju založil**, a administrátor. Ostatní vidia výsledky.
-- Číselníky spravuje iba administrátor.
+- Číselníky spravuje iba administrátor; v každom číselníku je **Import** z XLS/XLSX/CSV (hlavička = názvy stĺpcov, stĺpec ID = úprava existujúceho záznamu, inak nový; chyba v súbore = neuloží sa nič) a tlačidlo na stiahnutie vzoru.
+- Administrátor sa môže **prepnúť na iného používateľa** (menu používateľa → Prepnúť používateľa, alebo ikona v zozname používateľov) a vrátiť sa späť tlačidlom v žltej lište.
+- Všetky tabuľky majú **Export** – kopírovať, CSV, Excel, PDF, tlač (exportujú sa vyfiltrované riadky).
 
 ## Zabezpečenie
 - Všetky SQL dotazy cez PDO prepared statements, názvy stĺpcov iba z pevných zoznamov.
@@ -49,14 +51,8 @@ Stiahne vetvu `main` z GitHubu, prepíše súbory (okrem `config.local.php` a `v
 | `event.php?id=` | pokusy – inline edit, modal, drag & drop poradia, základňa, rýchly zápis času |
 | `results.php?id=` | výsledková listina podľa kategórií, ligové body, tlač |
 | `league.php` | celková ligová tabuľka |
-| `live.php?id=` | live tabuľka (predvolene 6×5), nastaviteľná; parametre `cols, rows, mode, group, font, refresh, rotate, show` |
+| `live.php?id=` | live tabuľka (predvolene 6×5), nastaviteľná, 18 farebných tém + vlastná; parametre `cols, rows, mode, group, font, refresh, rotate, show` |
 | `overlay.php?id=` | stream overlay pre OBS (priehľadný), parametre `pos=top`, `scale=120`, `chroma=1`, `show=base,last,next` |
-| `admin.php?e=` | číselníky (len admin) |
+| `admin.php?e=` | číselníky (len admin), import XLS/XLSX |
+| `cookies.php` | informácie o cookies |
 | `profile.php` | odtlačok prsta (WebAuthn), zmena hesla |
-
-## Android
-GitHub Actions (`.github/workflows/android.yml`) pri zmene v `android/` zostaví podpísané APK a vydá ho ako GitHub Release `android-vN` s assetom `firesport-N.apk`. Aplikácia pri štarte kontroluje nové releasy a ponúkne aktualizáciu.
-
-Secrets v repozitári: `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
-
-Prihlásenie odtlačkom v aplikácii: po prvom prihlásení heslom si aplikácia vyžiada token zariadenia, ktorý zašifruje kľúčom v Android Keystore viazaným na odtlačok prsta. Nabudúce stačí priložiť prst.

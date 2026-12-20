@@ -1,7 +1,7 @@
 /* Live tabuľka (mriežka štvorcov, predvolene 6×5) */
 window.FSLive = (function () {
   'use strict';
-  const THEMES = {
+  let THEMES = {
     dark: { bg: '#0f172a', cell: '#1e293b', text: '#ffffff', muted: '#94a3b8', accent: '#f59e0b', head1: '#7f1d1d', head2: '#b91c1c', place: '#fbbf24' },
     light: { bg: '#eef2f7', cell: '#ffffff', text: '#0f172a', muted: '#64748b', accent: '#f59e0b', head1: '#1e293b', head2: '#334155', place: '#c81e1e' },
     fire: { bg: '#1a0505', cell: '#3a0d0d', text: '#ffffff', muted: '#fca5a5', accent: '#fbbf24', head1: '#7f1d1d', head2: '#ea580c', place: '#fde047' },
@@ -190,6 +190,7 @@ window.FSLive = (function () {
 
   function init(p) {
     P = p;
+    if (p.themes) THEMES = Object.assign({}, THEMES, p.themes);
     load();
     const clock = () => { document.getElementById('lvClock').textContent = new Date().toLocaleTimeString('sk-SK', { hour: '2-digit', minute: '2-digit' }); };
     clock(); setInterval(clock, 10000);

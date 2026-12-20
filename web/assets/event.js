@@ -17,13 +17,14 @@ window.FSEvent = (function () {
 
   function buildTable() {
     const cols = [
-      { title: '', data: null, className: 'text-center', render: () => '<i class="bi bi-grip-vertical drag-handle"></i>', width: '20px' },
+      { title: '', data: null, className: 'text-center no-export', render: () => '<i class="bi bi-grip-vertical drag-handle"></i>', width: '20px' },
       { title: '#', data: 'start_no', className: 'text-muted' },
       { title: 'Družstvo', data: 'team_id', className: 'editable fw-semibold', f: { type: 'select', options: L.teams, required: true }, flt: { type: 'text' }, render: (d, t, r) => t === 'filter' || t === 'sort' ? r.team_display : FS.esc(r.team_display) + (r.note ? ` <i class="bi bi-chat-left-text text-muted" title="${FS.esc(r.note)}"></i>` : '') },
       { title: 'Pohl.', data: 'sex_type_id', className: 'editable', f: { type: 'select', options: L.sex }, render: (d, t, r) => FS.esc(r.sex_code || ''), flt: { type: 'select', options: L.sex.map(x => ({ text: x.code })) } },
       { title: 'Kat.', data: 'categ_type_id', className: 'editable', f: { type: 'select', options: L.categ }, render: (d, t, r) => FS.esc(r.categ_code || ''), flt: { type: 'select', options: L.categ.map(x => ({ text: x.code })) } },
       { title: 'Súť.', data: 'is_competitive', className: 'editable text-center', f: { type: 'bool' }, flt: { type: 'bool' }, render: (d, t) => t === 'filter' ? (d ? '1' : '0') : (d ? '<i class="bi bi-check-square-fill text-success"></i>' : '<i class="bi bi-square text-muted"></i>') },
     ];
+    cols.push({ title: 'Štart.', data: 'is_paid', className: 'editable text-center', f: { type: 'bool' }, flt: { type: 'bool' }, render: (d, t) => t === 'export' ? (Number(d) ? 'zaplatené' : 'nezaplatené') : t === 'filter' ? (Number(d) ? '1' : '0') : (Number(d) ? '<i class="bi bi-cash-coin text-success" title="Štartovné zaplatené"></i>' : '<i class="bi bi-cash text-danger opacity-50" title="Nezaplatené"></i>') });
     if (EV.league) cols.push({ title: 'Liga', data: 'is_league', className: 'editable text-center', f: { type: 'bool' }, flt: { type: 'bool' }, render: (d, t) => t === 'filter' ? (d ? '1' : '0') : (d ? '<i class="bi bi-trophy-fill text-warning"></i>' : '<i class="bi bi-dash text-muted"></i>') });
     L.time_types.forEach(tt => cols.push({ title: tt.code, data: 'time_' + tt.id, className: 'editable time-cell text-end', f: { type: 'time' }, render: d => FS.fmtTime(d) }));
     cols.push({ title: 'Výsl.', data: 'final_time', className: 'final-time text-end', render: (d, t, r) => r.is_valid ? FS.fmtTime(d) : '' });
@@ -31,7 +32,7 @@ window.FSEvent = (function () {
     cols.push({ title: 'Miesto', data: 'place', className: 'text-center', render: d => d ? `<span class="place-badge place-${d}">${d}</span>` : '' });
     if (EV.league) cols.push({ title: 'Body', data: 'league_points', className: 'text-center', render: (d, t, r) => r.league_place ? `<span class="badge text-bg-warning">${Number(d)}</span>` : '' });
     cols.push({
-      title: '', data: null, className: 'text-end text-nowrap', render: (d, t, r) =>
+      title: '', data: null, className: 'text-end text-nowrap no-export', render: (d, t, r) =>
         `<button class="btn btn-sm btn-icon ${String(r.id) === String(baseId) ? 'btn-warning' : 'btn-light text-warning'}" data-act="base" title="Na základňu"><i class="bi bi-geo-fill"></i></button> ` +
         `<button class="btn btn-sm btn-icon btn-light" data-act="edit" title="Upraviť"><i class="bi bi-pencil"></i></button> ` +
         `<button class="btn btn-sm btn-icon btn-light text-danger" data-act="del" title="Zmazať"><i class="bi bi-trash"></i></button>`
@@ -41,7 +42,7 @@ window.FSEvent = (function () {
       ajax: { url: 'api.php?action=attempts&event_id=' + EV.id, dataSrc: (j) => { baseId = j.base_attempt_id; rows = j.data; updateBase(); return j.data; } },
       columns: cols.map(c => Object.assign({ defaultContent: '', orderable: false }, c)),
       ordering: false, paging: false, info: false, language: FS.dtLang, scrollX: true,
-      layout: { topStart: null, topEnd: 'search' },
+      layout: { topStart: { buttons: FS.exportButtons('Pokusy ' + (EV.name || '')) }, topEnd: 'search' },
       initComplete: function () { FS.columnFilters(this.api(), cols.map(c => c.flt || null)); },
       rowCallback: (tr, r) => { tr.dataset.id = r.id; tr.classList.toggle('on-base', String(r.id) === String(baseId)); tr.classList.toggle('opacity-50', !r.is_competitive); },
     });
@@ -87,7 +88,7 @@ window.FSEvent = (function () {
   function updateBase() {
     const b = rows.find(r => String(r.id) === String(baseId));
     $('#baseName').text(b ? b.team_display : '—');
-    $('#baseInfo').text(b ? [b.sex_name, b.categ_name, b.is_league ? 'ligový' : '', b.is_competitive ? '' : 'nesúťažný'].filter(Boolean).join(' · ') : 'Vyber pokus tlačidlom so špendlíkom');
+    $('#baseInfo').text(b ? [b.sex_name, b.categ_name, b.is_league ? 'ligový' : '', b.is_competitive ? '' : 'nesúťažný', Number(b.is_paid) ? '' : 'štartovné nezaplatené'].filter(Boolean).join(' · ') : 'Vyber pokus tlačidlom so špendlíkom');
     $('#baseSave').prop('disabled', !b);
     const $t = $('#baseTimes');
     if (!$t.children().length) {
@@ -137,6 +138,7 @@ window.FSEvent = (function () {
       $f.find('[name=sex_type_id]').val(r ? r.sex_type_id : (last ? last.sex_type_id : '')).trigger('change');
       $f.find('[name=categ_type_id]').val(r ? r.categ_type_id : (last ? last.categ_type_id : '')).trigger('change');
       $f.find('[name=is_competitive]').prop('checked', r ? !!r.is_competitive : true);
+      $f.find('[name=is_paid]').prop('checked', r ? !!Number(r.is_paid) : false);
       $f.find('[name=is_league]').prop('checked', r ? !!r.is_league : (EV.league && last ? !!last.is_league : false));
       $f.find('[name=is_league]').closest('.col-6').toggle(EV.league);
       L.time_types.forEach(tt => $f.find(`[name=time_${tt.id}]`).val(r && r['time_' + tt.id] !== null ? FS.fmtTime(r['time_' + tt.id]) : ''));
@@ -151,6 +153,7 @@ window.FSEvent = (function () {
       $f.serializeArray().forEach(x => data[x.name] = x.value);
       data.is_competitive = $f.find('[name=is_competitive]').is(':checked') ? 1 : 0;
       data.is_league = $f.find('[name=is_league]').is(':checked') ? 1 : 0;
+      data.is_paid = $f.find('[name=is_paid]').is(':checked') ? 1 : 0;
       try { await FS.api('attempt_save', { id: editId, event_id: EV.id, data }); mA.hide(); FS.toast('Uložené'); dt.ajax.reload(null, false); } catch (err) { FS.err(err); }
     });
     $('#btnAdd').on('click', () => openAttempt(null));
@@ -174,7 +177,7 @@ window.FSEvent = (function () {
       e.preventDefault();
       if (!baseId) return;
       const b = rows.find(r => String(r.id) === String(baseId));
-      const data = { team_id: b.team_id, team_label: b.team_label, sex_type_id: b.sex_type_id, categ_type_id: b.categ_type_id, is_competitive: b.is_competitive, is_league: b.is_league, note: b.note, flag_type_id: $('#baseFlag').val() };
+      const data = { team_id: b.team_id, team_label: b.team_label, sex_type_id: b.sex_type_id, categ_type_id: b.categ_type_id, is_competitive: b.is_competitive, is_paid: b.is_paid, is_league: b.is_league, note: b.note, flag_type_id: $('#baseFlag').val() };
       $('#baseTimes input').each(function () { data['time_' + this.dataset.tt] = this.value; });
       try {
         await FS.api('attempt_save', { id: baseId, event_id: EV.id, data });

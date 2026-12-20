@@ -77,6 +77,7 @@ page_header($ev['name1'], 'events');
         <div class="col-6"><label class="form-label">Kategória</label><select class="form-select" name="categ_type_id"></select></div>
         <div class="col-6"><div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" name="is_competitive" id="ac1"><label class="form-check-label" for="ac1">Súťažný pokus</label></div></div>
         <div class="col-6"><div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" name="is_league" id="ac2"><label class="form-check-label" for="ac2">Ligový pokus</label></div></div>
+        <div class="col-6"><div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" name="is_paid" id="ac3"><label class="form-check-label" for="ac3">Štartovné zaplatené</label></div></div>
         <div class="col-12"><hr class="my-1"></div>
         <div class="col-12 d-flex gap-2" id="mTimes"></div>
         <div class="col-12"><label class="form-label">Verdikt</label><select class="form-select" name="flag_type_id"></select></div>
@@ -105,4 +106,4 @@ page_header($ev['name1'], 'events');
   </form></div>
 </div>
 <?php
-page_footer(['event.js'], 'FSEvent.init(' . json_encode(['id' => $id, 'league' => (bool)$ev['league_season_id']]) . ');');
+page_footer(['event.js'], 'FSEvent.init(' . json_encode(['id' => $id, 'league' => (bool)$ev['league_season_id'], 'name' => trim($ev['name1'] . ' ' . ($ev['name2'] ?? ''))], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) . ');');

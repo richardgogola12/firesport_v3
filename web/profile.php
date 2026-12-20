@@ -14,8 +14,6 @@ page_header('Profil', '');
         <button class="btn btn-fs" id="btnWaReg"><i class="bi bi-plus-lg"></i> Pridať odtlačok</button>
       </div>
       <ul class="list-group" id="waList"></ul>
-      <h6 class="mt-4">Spárované Android aplikácie</h6>
-      <ul class="list-group" id="devList"></ul>
     </div></div>
   </div>
   <div class="col-md-6">
@@ -38,12 +36,10 @@ async function loadCreds() {
     <div class="me-auto"><div>${FS.esc(x.name || 'bez názvu')}</div><div class="small text-muted">pridané ${fmt(x.created_at)} · použité ${fmt(x.last_used)}</div></div>
     <button class="btn btn-sm btn-outline-danger" data-del="${x.id}" data-kind="${kind}"><i class="bi bi-trash"></i></button></li>`;
   $('#waList').html(r.webauthn.map(x => li(x, 'wa')).join('') || '<li class="list-group-item text-muted small">Žiadny odtlačok.</li>');
-  $('#devList').html(r.devices.map(x => li(x, 'device')).join('') || '<li class="list-group-item text-muted small">Žiadne zariadenie.</li>');
 }
-if (!(FS.webauthnSupported() && window.isSecureContext) || FS.isApp()) {
+if (!(FS.webauthnSupported() && window.isSecureContext)) {
   $('#waReg').addClass('d-none');
-  if (!FS.isApp()) $('#waUnsupported').removeClass('d-none');
-  else $('#waUnsupported').removeClass('d-none alert-warning').addClass('alert-info').text('V Android aplikácii sa odtlačok zapína priamo pri prihlásení heslom – aplikácia sa sama spáruje.');
+  $('#waUnsupported').removeClass('d-none');
 }
 $('#btnWaReg').on('click', async () => {
   try { await FS.webauthnRegister($('#waName').val() || navigator.platform || 'Zariadenie'); FS.toast('Odtlačok pridaný'); $('#waName').val(''); loadCreds(); }

@@ -59,7 +59,9 @@ $chroma = !empty($_GET['chroma']);
       setBox('Base', d.base ? team(d.base) : '');
       const nx = (d.next || []).filter(Boolean)[0];
       setBox('Next', nx ? team(nx) : '');
-      const L = d.last;
+      // kým družstvo na základni ešte nemá za sebou pokus (úspešný či nie), výsledky nezobrazujeme
+      const basePending = d.base && d.base.is_pending;
+      const L = basePending ? null : d.last;
       let html = '';
       if (L && !L.is_pending) {
         const times = d.time_types.map(tt => `${esc(tt.code)} ${ft(L['time_' + tt.id])}`).join('<br>');

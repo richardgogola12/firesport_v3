@@ -8,6 +8,31 @@
  *  - ligové body dostávajú iba ligové pokusy (poradie sa počíta len medzi ligovými)
  */
 
+/** Témy live tabuľky: kľúč => [názov, farby] */
+function live_themes(): array
+{
+    return [
+        'dark' => ['Tmavá', ['bg' => '#0f172a', 'cell' => '#1e293b', 'text' => '#ffffff', 'muted' => '#94a3b8', 'accent' => '#f59e0b', 'head1' => '#7f1d1d', 'head2' => '#b91c1c', 'place' => '#fbbf24']],
+        'light' => ['Svetlá', ['bg' => '#eef2f7', 'cell' => '#ffffff', 'text' => '#0f172a', 'muted' => '#64748b', 'accent' => '#f59e0b', 'head1' => '#1e293b', 'head2' => '#334155', 'place' => '#c81e1e']],
+        'fire' => ['Oheň', ['bg' => '#1a0505', 'cell' => '#3a0d0d', 'text' => '#ffffff', 'muted' => '#fca5a5', 'accent' => '#fbbf24', 'head1' => '#7f1d1d', 'head2' => '#ea580c', 'place' => '#fde047']],
+        'blue' => ['Modrá', ['bg' => '#06122b', 'cell' => '#0f2557', 'text' => '#ffffff', 'muted' => '#93c5fd', 'accent' => '#38bdf8', 'head1' => '#1e3a8a', 'head2' => '#2563eb', 'place' => '#7dd3fc']],
+        'green' => ['Zelená', ['bg' => '#052e16', 'cell' => '#14532d', 'text' => '#ffffff', 'muted' => '#86efac', 'accent' => '#facc15', 'head1' => '#14532d', 'head2' => '#16a34a', 'place' => '#fde047']],
+        'midnight' => ['Polnoc', ['bg' => '#000000', 'cell' => '#141414', 'text' => '#ffffff', 'muted' => '#a3a3a3', 'accent' => '#ef4444', 'head1' => '#171717', 'head2' => '#404040', 'place' => '#ef4444']],
+        'purple' => ['Fialová', ['bg' => '#1e0b36', 'cell' => '#2e1065', 'text' => '#ffffff', 'muted' => '#c4b5fd', 'accent' => '#f472b6', 'head1' => '#4c1d95', 'head2' => '#7c3aed', 'place' => '#f9a8d4']],
+        'orange' => ['Oranžová', ['bg' => '#1c0f02', 'cell' => '#431407', 'text' => '#ffffff', 'muted' => '#fdba74', 'accent' => '#fb923c', 'head1' => '#9a3412', 'head2' => '#f97316', 'place' => '#fed7aa']],
+        'teal' => ['Tyrkysová', ['bg' => '#022c2b', 'cell' => '#134e4a', 'text' => '#ffffff', 'muted' => '#99f6e4', 'accent' => '#facc15', 'head1' => '#115e59', 'head2' => '#0d9488', 'place' => '#5eead4']],
+        'gold' => ['Zlatá', ['bg' => '#14110a', 'cell' => '#29220f', 'text' => '#fef3c7', 'muted' => '#d6c38a', 'accent' => '#eab308', 'head1' => '#713f12', 'head2' => '#a16207', 'place' => '#facc15']],
+        'slate' => ['Grafit', ['bg' => '#1f2937', 'cell' => '#374151', 'text' => '#f9fafb', 'muted' => '#9ca3af', 'accent' => '#60a5fa', 'head1' => '#111827', 'head2' => '#4b5563', 'place' => '#93c5fd']],
+        'sky' => ['Nebo (svetlá)', ['bg' => '#e0f2fe', 'cell' => '#ffffff', 'text' => '#0c4a6e', 'muted' => '#0369a1', 'accent' => '#0284c7', 'head1' => '#075985', 'head2' => '#0ea5e9', 'place' => '#0369a1']],
+        'rose' => ['Ružová', ['bg' => '#2a0a18', 'cell' => '#4c0519', 'text' => '#ffffff', 'muted' => '#fda4af', 'accent' => '#fb7185', 'head1' => '#881337', 'head2' => '#e11d48', 'place' => '#fecdd3']],
+        'sand' => ['Piesok (svetlá)', ['bg' => '#f5efe6', 'cell' => '#fffdf8', 'text' => '#3b2f20', 'muted' => '#8a7356', 'accent' => '#c2410c', 'head1' => '#7c2d12', 'head2' => '#b45309', 'place' => '#b45309']],
+        'neon' => ['Neón', ['bg' => '#050510', 'cell' => '#10102a', 'text' => '#e0ffff', 'muted' => '#67e8f9', 'accent' => '#a3e635', 'head1' => '#be185d', 'head2' => '#7c3aed', 'place' => '#22d3ee']],
+        'police' => ['Modro-červená', ['bg' => '#0b1020', 'cell' => '#18213b', 'text' => '#ffffff', 'muted' => '#a5b4fc', 'accent' => '#ef4444', 'head1' => '#1d4ed8', 'head2' => '#dc2626', 'place' => '#facc15']],
+        'forest' => ['Les', ['bg' => '#1a2416', 'cell' => '#2b3a24', 'text' => '#f0fdf4', 'muted' => '#bef264', 'accent' => '#f59e0b', 'head1' => '#365314', 'head2' => '#4d7c0f', 'place' => '#d9f99d']],
+        'contrast' => ['Vysoký kontrast', ['bg' => '#000000', 'cell' => '#000000', 'text' => '#ffff00', 'muted' => '#ffffff', 'accent' => '#00ff00', 'head1' => '#000000', 'head2' => '#0000cc', 'place' => '#ffff00']],
+    ];
+}
+
 function time_types(): array
 {
     static $tt = null;

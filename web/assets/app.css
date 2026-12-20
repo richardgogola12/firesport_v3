@@ -58,7 +58,10 @@ a { text-decoration: none; }
 
 /* ---------- DataTables ---------- */
 div.dt-container { font-size: .93rem; }
-div.dt-container .dt-search input, div.dt-container .dt-length select { border-radius: 10px; border: 1px solid #dbe0e8; padding: .35rem .75rem; }
+div.dt-container .dt-search input { border-radius: 10px; border: 1px solid #dbe0e8; padding: .35rem .75rem; }
+div.dt-container .dt-length select { border-radius: 10px; border: 1px solid #dbe0e8; padding: .3rem 2.1rem .3rem .7rem; min-width: 4.8rem; background-position: right .6rem center; margin-right: .4rem; }
+div.dt-container .dt-length label { color: var(--muted); font-size: .88rem; }
+div.dt-container .dt-buttons .btn { border-radius: 9px !important; margin-right: .25rem; font-size: .82rem; padding: .3rem .6rem; }
 div.dt-container .dt-search input { min-width: 220px; padding-left: 2rem; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='%2394a3b8' viewBox='0 0 16 16'%3E%3Cpath d='M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85zm-5.242.156a5 5 0 1 1 0-10 5 5 0 0 1 0 10'/%3E%3C/svg%3E") no-repeat .7rem center; }
 table.dataTable { border-collapse: separate !important; border-spacing: 0; margin-top: .5rem !important; margin-bottom: .5rem !important; }
 table.dataTable > thead > tr > th { background: #f8fafc; color: #64748b; font-size: .74rem; text-transform: uppercase; letter-spacing: .05em; font-weight: 700; border-bottom: 1px solid var(--line) !important; border-top: 0; padding-top: .7rem; padding-bottom: .7rem; white-space: nowrap; }
@@ -116,17 +119,12 @@ tr.sortable-ghost > * { background: #e0ecff !important; }
 .table-results thead th { background: #f8fafc; color: #64748b; font-size: .74rem; text-transform: uppercase; letter-spacing: .05em; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .table-results td { vertical-align: middle; border-color: #f0f2f6; }
 
-/* ---------- pätička ---------- */
-.prefooter { background: #111827; color: #9ca3af; padding: 2.5rem 0 1.5rem; margin-top: 2.5rem; }
-.prefooter h6 { color: #fff; font-weight: 700; margin-bottom: .75rem; font-size: .9rem; }
-.prefooter a { color: #d1d5db; }
-.prefooter a:hover { color: #fff; }
-.prefooter li { margin-bottom: .35rem; }
-.site-footer { background: #0b1220; color: #6b7280; padding: .9rem 0; }
-
-/* ---------- Android aplikácia: natívna lišta a menu nahrádzajú web ---------- */
-body.in-app .fs-navbar, body.in-app .prefooter, body.in-app .site-footer { display: none !important; }
-body.in-app main { padding-top: .75rem !important; }
+/* ---------- pätička, cookies, prepnutie ---------- */
+.site-footer { background: #fff; color: #64748b; padding: 1rem 0; border-top: 1px solid var(--line); margin-top: 2rem; }
+.site-footer a { color: #475569; }
+.site-footer a:hover { color: var(--fs); }
+.cookie-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1080; background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -8px 30px rgba(15,23,42,.12); padding: .75rem 0; }
+.impersonate-bar { background: #fde68a; color: #713f12; padding: .45rem 0; border-bottom: 1px solid #f59e0b; }
 
 /* ---------- mobil ---------- */
 @media (max-width: 575.98px) {
@@ -138,7 +136,7 @@ body.in-app main { padding-top: .75rem !important; }
   .table-sm td, .table-sm th { padding: .35rem .3rem; }
 }
 @media print {
-  nav, .no-print, .toast-container, .prefooter, .site-footer { display: none !important; }
+  nav, .no-print, .toast-container, .site-footer, .cookie-bar { display: none !important; }
   body { background: #fff; }
   .card { border: 0 !important; box-shadow: none !important; }
   .results-group { break-inside: avoid; }
@@ -148,3 +146,4 @@ body.in-app main { padding-top: .75rem !important; }
 .form-range::-moz-range-thumb { background: var(--fs); }
 tr.dt-filters th { padding: .35rem .25rem !important; background: #fff !important; text-transform: none !important; letter-spacing: 0 !important; }
 tr.dt-filters .form-control, tr.dt-filters .form-select { min-width: 70px; font-size: .8rem; }
+tr.dt-filters .form-select { padding-right: 1.5rem; padding-left: .45rem; background-position: right .35rem center; background-size: 12px 10px; min-width: 4.2rem; }

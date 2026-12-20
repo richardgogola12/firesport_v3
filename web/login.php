@@ -42,11 +42,7 @@ $nextJs = json_encode($next);
 page_footer([], <<<JS
 const NEXT = $nextJs;
 const go = () => location.href = NEXT || 'index.php';
-if (FS.isApp() && window.FSAndroid.biometricAvailable && window.FSAndroid.biometricAvailable()) {
-  // v Android aplikácii rieši odtlačok natívne BiometricPrompt
-  $('#waBox').removeClass('d-none');
-  $('#btnFinger').on('click', () => window.FSAndroid.biometricLogin());
-} else if (FS.webauthnSupported() && window.isSecureContext) {
+if (FS.webauthnSupported() && window.isSecureContext) {
   $('#waBox').removeClass('d-none');
   $('#btnFinger').on('click', async () => {
     try { await FS.webauthnLogin($('#username').val()); go(); }
@@ -56,10 +52,8 @@ if (FS.isApp() && window.FSAndroid.biometricAvailable && window.FSAndroid.biomet
 $('#loginForm').on('submit', async (e) => {
   e.preventDefault();
   const data = { username: $('#username').val(), password: $('#password').val() };
-  if (FS.isApp() && window.FSAndroid.biometricHardware && window.FSAndroid.biometricHardware()) { data.device_token_request = 1; data.device_name = (window.FSAndroid.deviceName ? window.FSAndroid.deviceName() : 'Android'); }
   try {
     const r = await FS.api('login', data);
-    if (r.device_token && window.FSAndroid.saveDeviceToken) window.FSAndroid.saveDeviceToken(r.device_token, data.username);
     go();
   } catch (err) { FS.err(err); }
 });

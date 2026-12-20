@@ -275,6 +275,71 @@ function entity_delete(array $e, int $id): void
     q('DELETE FROM ' . t($e['name']) . ' WHERE id=?', [$id]);
 }
 
+/** Prevedie hodnotu z importovaného XLS/XLSX na hodnotu poľa (výber podľa ID alebo textu, áno/nie, d.m.rrrr) */
+function entity_import_value(array $f, $v)
+{
+    if (is_string($v)) $v = trim($v);
+    if ($v === null || $v === '') return $f['type'] === 'bool' ? 0 : '';
+    switch ($f['type']) {
+        case 'bool':
+            $l = mb_strtolower((string)$v);
+            return in_array($l, ['1', 'áno', 'ano', 'a', 'yes', 'y', 'true', 'pravda', 'x', 'on'], true) ? 1 : 0;
+        case 'select':
+            $opts = entity_options($f);
+            foreach ($opts as $o) if ((string)$o['id'] === (string)$v) return $o['id'];
+            $l = mb_strtolower((string)$v);
+            foreach ($opts as $o) if (mb_strtolower(trim((string)$o['text'])) === $l) return $o['id'];
+            foreach ($opts as $o) if (mb_strtolower(trim(explode(' ', (string)$o['text'])[0])) === $l) return $o['id'];
+            throw new RuntimeException('Neznáma hodnota „' . $v . '“ v poli „' . $f['label'] . '“.');
+        case 'date':
+            if (preg_match('/^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})$/', (string)$v, $m)) return sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]);
+            if (preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})/', (string)$v, $m)) return sprintf('%04d-%02d-%02d', $m[1], $m[2], $m[3]);
+            return (string)$v;
+        default:
+            return is_scalar($v) ? (string)$v : '';
+    }
+}
+
+/** Hromadný import riadkov (všetko alebo nič). $rows = [[pole => hodnota, 'id' => voliteľné], ...] */
+function entity_import(array $e, array $rows): array
+{
+    if (count($rows) > 5000) throw new RuntimeException('Naraz je možné importovať najviac 5000 riadkov.');
+    $ins = $upd = 0;
+    $errors = [];
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        foreach ($rows as $i => $row) {
+            if (!is_array($row)) continue;
+            $line = $i + 2; // riadok v hárku (1 = hlavička)
+            try {
+                $id = isset($row['id']) && $row['id'] !== '' && $row['id'] !== null ? (int)$row['id'] : null;
+                if ($id && !q('SELECT id FROM ' . t($e['name']) . ' WHERE id=?', [$id])->fetchColumn()) $id = null;
+                $data = [];
+                foreach ($e['fields'] as $k => $f) {
+                    if (!empty($f['readonly']) || !array_key_exists($k, $row)) continue;
+                    $data[$k] = entity_import_value($f, $row[$k]);
+                }
+                if (!$data) continue;
+                entity_save($e, $id, $data, (bool)$id);
+                $id ? $upd++ : $ins++;
+            } catch (RuntimeException $ex) {
+                $errors[] = 'Riadok ' . $line . ': ' . $ex->getMessage();
+                if (count($errors) >= 20) break;
+            } catch (PDOException $ex) {
+                $errors[] = 'Riadok ' . $line . ': chyba databázy (duplicitná alebo neplatná hodnota).';
+                if (count($errors) >= 20) break;
+            }
+        }
+        if ($errors) { $pdo->rollBack(); return ['ok' => false, 'errors' => $errors]; }
+        $pdo->commit();
+    } catch (Throwable $ex) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $ex;
+    }
+    return ['ok' => true, 'inserted' => $ins, 'updated' => $upd];
+}
+
 /** Verejná definícia pre JS (bez SQL) */
 function entity_public(array $e): array
 {

@@ -62,9 +62,10 @@ page_header('Live – ' . $ev['name1'], '', ['bare' => true]);
         <div class="tab-pane fade" id="tLook">
           <label class="form-label">Téma</label>
           <div class="theme-picker mb-3" id="themePicker">
-            <?php foreach (['dark' => 'Tmavá', 'light' => 'Svetlá', 'fire' => 'Oheň', 'blue' => 'Modrá', 'green' => 'Zelená', 'custom' => 'Vlastná'] as $k => $lbl): ?>
-              <label class="theme-opt"><input type="radio" name="theme" value="<?= $k ?>"><span class="sw sw-<?= $k ?>"></span><small><?= h($lbl) ?></small></label>
+            <?php foreach (live_themes() as $k => [$lbl, $c]): ?>
+              <label class="theme-opt" title="<?= h($lbl) ?>"><input type="radio" name="theme" value="<?= h($k) ?>"><span class="sw" style="background:linear-gradient(135deg, <?= h($c['bg']) ?> 0 45%, <?= h($c['cell']) ?> 45% 62%, <?= h($c['head2']) ?> 62% 82%, <?= h($c['place']) ?> 82%)"></span><small><?= h($lbl) ?></small></label>
             <?php endforeach; ?>
+            <label class="theme-opt"><input type="radio" name="theme" value="custom"><span class="sw sw-custom"></span><small>Vlastná</small></label>
           </div>
           <div class="row g-2" id="customColors">
             <?php foreach (['bg' => 'Pozadie', 'cell' => 'Štvorec', 'text' => 'Text', 'muted' => 'Doplnkový text', 'accent' => 'Zvýraznenie', 'place' => 'Poradie', 'head1' => 'Hlavička 1', 'head2' => 'Hlavička 2'] as $k => $lbl): ?>
@@ -95,4 +96,4 @@ page_header('Live – ' . $ev['name1'], '', ['bare' => true]);
   <div class="modal-footer"><button type="button" class="btn btn-outline-warning me-auto" id="mCellBase"><i class="bi bi-geo-fill"></i> Na základňu</button><button type="button" class="btn btn-light" data-bs-dismiss="modal">Zrušiť</button><button class="btn btn-fs">Uložiť</button></div>
 </form></div></div>
 <?php endif; ?>
-<?php page_footer(['live.js'], 'FSLive.init(' . json_encode(['id' => $id, 'canEdit' => $canEdit]) . ');');
+<?php page_footer(['live.js'], 'FSLive.init(' . json_encode(['id' => $id, 'canEdit' => $canEdit, 'themes' => array_map(fn($t) => $t[1], live_themes())]) . ');');

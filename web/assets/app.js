@@ -3,8 +3,8 @@
   'use strict';
   const FS = window.FS = {};
 
+  FS.uid = () => document.querySelector('meta[name="fs-uid"]')?.content || '0';
   FS.csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
-  FS.isApp = () => typeof window.FSAndroid !== 'undefined';
 
   FS.api = async function (action, data = {}, method = 'POST') {
     let url = 'api.php?action=' + encodeURIComponent(action);
@@ -20,10 +20,12 @@
     let j;
     try { j = await r.json(); } catch (e) { throw new Error('Neplatná odpoveď servera (' + r.status + ')'); }
     if (!r.ok || j.ok === false) {
-      if (r.status === 401 && !['login', 'wa_login_verify', 'device_login'].includes(action)) {
+      if (r.status === 401 && !['login', 'wa_login_verify', 'register'].includes(action)) {
         location.href = 'login.php?next=' + encodeURIComponent(location.pathname + location.search);
       }
-      throw new Error(j.error || ('Chyba ' + r.status));
+      const err = new Error(j.error || ('Chyba ' + r.status));
+      err.data = j;
+      throw err;
     }
     return j;
   };
@@ -152,6 +154,53 @@
     return $tr;
   };
 
+  /* ---------- Lazy načítanie skriptov ---------- */
+  const loaded = {};
+  FS.loadScript = (src) => loaded[src] || (loaded[src] = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => { delete loaded[src]; rej(new Error('Nepodarilo sa načítať ' + src)); };
+    document.head.appendChild(s);
+  }));
+
+  /* ---------- Exporty DataTables ---------- */
+  const stripHtml = (v) => {
+    if (v === null || v === undefined) return '';
+    const s = String(v);
+    if (s.indexOf('<') < 0) return s;
+    const d = document.createElement('div'); d.innerHTML = s;
+    if (!d.textContent.trim()) {
+      if (d.querySelector('.bi-check-circle-fill,.bi-check-square-fill,.bi-trophy-fill')) return 'áno';
+      if (d.querySelector('.bi-circle,.bi-square,.bi-dash')) return 'nie';
+    }
+    return d.textContent.trim();
+  };
+  FS.exportButtons = function (title) {
+    const fname = () => (title || 'export').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '_') + '_' + new Date().toISOString().slice(0, 10);
+    const eo = { columns: ':not(.no-export)', orthogonal: 'export', format: { body: (d) => stripHtml(d), header: (d) => stripHtml(d) } };
+    const base = { exportOptions: eo, title: title || '', filename: fname };
+    return [{
+      extend: 'collection', text: '<i class="bi bi-download"></i> <span class="d-none d-sm-inline">Export</span>', className: 'btn-light btn-sm', autoClose: true,
+      init: (dt, node) => $(node).removeClass('btn-secondary'),
+      buttons: [
+        Object.assign({ extend: 'copyHtml5', text: '<i class="bi bi-clipboard me-2"></i>Kopírovať' }, base),
+        Object.assign({ extend: 'csvHtml5', text: '<i class="bi bi-filetype-csv me-2"></i>CSV', bom: true, fieldSeparator: ';' }, base),
+        Object.assign({ extend: 'excelHtml5', text: '<i class="bi bi-file-earmark-excel me-2"></i>Excel (xlsx)' }, base, { title: '', sheetName: (title || 'Export').slice(0, 31) }),
+        Object.assign({
+          text: '<i class="bi bi-file-earmark-pdf me-2"></i>PDF', className: 'buttons-pdf',
+          action: async function (e, dt, node, config, cb) {
+            try {
+              await FS.loadScript('assets/vendor/pdfmake.min.js');
+              await FS.loadScript('assets/vendor/vfs_fonts.js');
+              const pdf = DataTable.ext.buttons.pdfHtml5;
+              const c = Object.assign({}, pdf, base, { orientation: 'landscape', pageSize: 'A4', extension: '.pdf', download: 'download', header: true, footer: false, customize: null, messageTop: '*', messageBottom: '*' });
+              pdf.action.call(this, e, dt, node, c, cb || (() => {}));
+            } catch (err) { FS.err(err); }
+          }
+        }, base),
+        Object.assign({ extend: 'print', text: '<i class="bi bi-printer me-2"></i>Tlačiť' }, base),
+      ]
+    }];
+  };
+
   /* ---------- Generický CRUD (číselníky, udalosti) ---------- */
   FS.crud = async function (wrap, entity, opts = {}) {
     const def = (await FS.api('entity_def', { entity }, 'GET')).def;
@@ -167,11 +216,18 @@
       $('<div class="d-flex gap-2 mb-2 flex-wrap align-items-center"></div>')
         .append($('<h4 class="me-auto mb-0 page-title"></h4>').append($('<i>').addClass('bi bi-' + (opts.icon || 'table') + ' text-fs me-2')).append(document.createTextNode(opts.title || def.title)))
         .append(def.owned ? '<div class="form-check form-switch mb-0 me-2"><input class="form-check-input" type="checkbox" id="onlyMine"><label class="form-check-label small" for="onlyMine">Iba moje</label></div>' : '')
+        .append(opts.import ? '<button class="btn btn-light" data-act="import" title="Import z XLS/XLSX/CSV"><i class="bi bi-file-earmark-arrow-up"></i> <span class="d-none d-sm-inline">Import</span></button>' : '')
         .append('<button class="btn btn-fs" data-act="add"><i class="bi bi-plus-lg"></i> Pridať</button>')
     ).append($('<div class="card fs-card"><div class="card-body p-2 p-md-3"></div></div>').find('.card-body').append($table).end())
       .append('<div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> Kliknutím na bunku ju upravíš priamo v tabuľke' + (def.owned ? ' (iba vlastné záznamy)' : '') + '.</div>');
 
     const render = (f) => (data, type, row) => {
+      if (type === 'export') {
+        if (f.type === 'bool') return Number(data) ? 'áno' : 'nie';
+        if (f.type === 'select') return row[f.name + '__label'] ?? '';
+        if (f.type === 'date' && data) return new Date(data + 'T00:00:00').toLocaleDateString('sk-SK');
+        return data ?? '';
+      }
       if (type === 'filter' && f.type === 'bool') return data ? '1' : '0';
       if (type === 'filter' && f.type === 'date' && data) return data + ' ' + new Date(data + 'T00:00:00').toLocaleDateString('sk-SK');
       if (type !== 'display') return f.type === 'select' ? row[f.name + '__label'] : data;
@@ -187,7 +243,7 @@
     const columns = listFields.map((f, i) => ({ data: f.name, render: render(f), className: f.readonly ? '' : 'editable', defaultContent: '', responsivePriority: i < 2 ? 1 : 10 + i }));
     if (def.owned) columns.push({ data: '_owner', defaultContent: '', className: 'text-muted small', render: (d) => FS.esc(d), responsivePriority: 50 });
     columns.push({
-      data: null, orderable: false, className: 'text-end text-nowrap', responsivePriority: 2, render: (d, t, row) =>
+      data: null, orderable: false, className: 'text-end text-nowrap no-export', responsivePriority: 2, render: (d, t, row) =>
         (opts.rowButtons ? opts.rowButtons(row) : '') + (canRow(row) ?
         `<button class="btn btn-sm btn-icon btn-light" data-act="edit" title="Upraviť"><i class="bi bi-pencil"></i></button> ` +
         `<button class="btn btn-sm btn-icon btn-light text-danger" data-act="del" title="Zmazať"><i class="bi bi-trash"></i></button>` : '')
@@ -195,7 +251,7 @@
     const dt = new DataTable($table[0], {
       ajax: { url: 'api.php?action=entity_list&entity=' + entity, dataSrc: 'data' },
       columns, language: FS.dtLang, pageLength: 25, responsive: true, order: opts.order || [],
-      layout: { topStart: 'pageLength', topEnd: 'search' },
+      layout: { topStart: ['pageLength', { buttons: FS.exportButtons(opts.title || def.title) }], topEnd: 'search' },
       createdRow: (tr, row) => { if (!canRow(row)) tr.classList.add('row-readonly'); },
     });
     FS.columnFilters(dt, columns.map((c, i) => {
@@ -288,6 +344,7 @@
     });
 
     $wrap.on('click', '[data-act="add"]', () => openModal(null));
+    if (opts.import) $wrap.on('click', '[data-act="import"]', () => FS.importDialog(def, () => dt.ajax.reload(null, false)));
     $table.on('click', '[data-act="edit"]', function () { openModal(dt.row($(this).closest('tr')).data()); });
     $table.on('click', '[data-act="del"]', async function () {
       const row = dt.row($(this).closest('tr')).data();
@@ -295,6 +352,109 @@
       try { await FS.api('entity_delete', { entity, id: row.id }); FS.toast('Zmazané'); dt.ajax.reload(null, false); } catch (err) { FS.err(err); }
     });
     return dt;
+  };
+
+  /* ---------- Import z XLS / XLSX / CSV ---------- */
+  const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const loadXlsx = () => FS.loadScript('assets/vendor/xlsx.full.min.js');
+  const pad = (n) => String(n).padStart(2, '0');
+  FS.importDialog = function (def, onDone) {
+    const fields = def.fields.filter(f => !f.readonly || f.name === 'id');
+    const $m = $(`<div class="modal fade" tabindex="-1"><div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-file-earmark-arrow-up text-fs me-2"></i>Import – ${FS.esc(def.title)}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="alert alert-light border small mb-3"><i class="bi bi-info-circle me-1"></i>
+          Prvý riadok hárku musí obsahovať názvy stĺpcov (rovnaké ako v tabuľke, napr. <b>${fields.filter(f => f.name !== 'id').map(f => FS.esc(f.label)).join('</b>, <b>')}</b>).
+          Ak je vyplnený stĺpec <b>ID</b> existujúceho záznamu, záznam sa aktualizuje, inak sa pridá nový. Pri výberových poliach môžeš zadať text (napr. názov) alebo ID. Áno/nie: áno, 1, x.
+          Ak je v súbore chyba, neuloží sa nič.</div>
+        <div class="d-flex gap-2 flex-wrap align-items-center mb-3">
+          <input type="file" class="form-control" style="max-width:420px" accept=".xlsx,.xls,.csv,.ods">
+          <button type="button" class="btn btn-light" data-imp="tpl"><i class="bi bi-file-earmark-excel"></i> Stiahnuť vzor (xlsx)</button>
+        </div>
+        <div class="imp-info small mb-2"></div>
+        <div class="imp-errors"></div>
+        <div class="table-responsive imp-preview"></div>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Zrušiť</button><button type="button" class="btn btn-fs" data-imp="go" disabled><i class="bi bi-upload"></i> Importovať</button></div>
+    </div></div></div>`).appendTo(document.body);
+    const modal = new bootstrap.Modal($m[0]);
+    $m.on('hidden.bs.modal', () => { modal.dispose(); $m.remove(); });
+    let rows = [];
+
+    $m.on('click', '[data-imp="tpl"]', async () => {
+      try {
+        await loadXlsx();
+        const head = fields.map(f => f.name === 'id' ? 'ID' : f.label);
+        const ws = XLSX.utils.aoa_to_sheet([head]);
+        const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Import');
+        XLSX.writeFile(wb, 'vzor_' + def.name + '.xlsx');
+      } catch (e) { FS.err(e); }
+    });
+
+    $m.on('change', 'input[type=file]', async function () {
+      const file = this.files[0];
+      rows = []; $m.find('[data-imp="go"]').prop('disabled', true); $m.find('.imp-preview,.imp-errors,.imp-info').empty();
+      if (!file) return;
+      try {
+        await loadXlsx();
+        const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true, blankrows: false });
+        // hlavička nemusí byť v 1. riadku (napr. export s nadpisom) – nájdi prvý riadok so známymi stĺpcami
+        const known = (h) => { const n = norm(h); return n && (n === 'id' || fields.some(f => norm(f.label) === n || norm(f.name) === n)); };
+        const hi = aoa.slice(0, 10).findIndex(r => r.filter(known).length >= 1);
+        if (hi > 0) aoa.splice(0, hi);
+        if (aoa.length < 2) throw new Error('Súbor neobsahuje žiadne dáta (prvý riadok = hlavička).');
+        const map = aoa[0].map(h => {
+          const n = norm(h);
+          if (!n) return null;
+          const f = fields.find(f => norm(f.label) === n || norm(f.name) === n) || (n === 'id' ? { name: 'id', label: 'ID' } : null);
+          return f ? f.name : null;
+        });
+        const used = map.filter(Boolean);
+        if (!used.length) throw new Error('Nenašiel sa žiadny známy stĺpec. Skontroluj hlavičku (stiahni si vzor).');
+        const missing = fields.filter(f => f.required && f.name !== 'id' && f.type !== 'password' && !used.includes(f.name)).map(f => f.label);
+        rows = aoa.slice(1).map(r => {
+          const o = {};
+          map.forEach((name, i) => {
+            if (!name) return;
+            let v = r[i];
+            if (v instanceof Date) v = v.getFullYear() + '-' + pad(v.getMonth() + 1) + '-' + pad(v.getDate());
+            o[name] = v === null || v === undefined ? '' : (typeof v === 'number' ? String(v) : v);
+          });
+          return o;
+        }).filter(o => Object.values(o).some(v => String(v).trim() !== ''));
+        const ignored = aoa[0].filter((h, i) => String(h).trim() && !map[i]);
+        $m.find('.imp-info').html(
+          `<span class="badge text-bg-success me-1">${rows.length} riadkov</span> Rozpoznané stĺpce: <b>${used.map(n => FS.esc((fields.find(f => f.name === n) || { label: 'ID' }).label)).join(', ')}</b>` +
+          (ignored.length ? `<br><span class="text-muted">Ignorované stĺpce: ${ignored.map(FS.esc).join(', ')}</span>` : '') +
+          (missing.length ? `<br><span class="text-danger">Chýbajú povinné stĺpce: ${missing.map(FS.esc).join(', ')} (pri nových záznamoch)</span>` : ''));
+        const cols = used;
+        const $t = $('<table class="table table-sm table-bordered small mb-0"><thead><tr></tr></thead><tbody></tbody></table>');
+        cols.forEach(n => $t.find('tr').append($('<th>').text((fields.find(f => f.name === n) || { label: 'ID' }).label)));
+        rows.slice(0, 15).forEach(r => { const $tr = $('<tr>'); cols.forEach(n => $tr.append($('<td>').text(r[n] ?? ''))); $t.find('tbody').append($tr); });
+        $m.find('.imp-preview').append($t).append(rows.length > 15 ? `<div class="small text-muted mt-1">… a ďalších ${rows.length - 15} riadkov</div>` : '');
+        $m.find('[data-imp="go"]').prop('disabled', !rows.length);
+      } catch (e) {
+        $m.find('.imp-errors').html(`<div class="alert alert-danger">${FS.esc(e.message)}</div>`);
+      }
+    });
+
+    $m.on('click', '[data-imp="go"]', async function () {
+      const $b = $(this).prop('disabled', true);
+      $m.find('.imp-errors').empty();
+      try {
+        const r = await FS.api('entity_import', { entity: def.name, rows });
+        modal.hide();
+        FS.toast(`Import hotový: pridaných ${r.inserted}, upravených ${r.updated}`);
+        onDone && onDone();
+      } catch (e) {
+        const list = (e.data && e.data.errors) || [];
+        $m.find('.imp-errors').html(`<div class="alert alert-danger"><b>${FS.esc(e.message)}</b>${list.length ? '<ul class="mb-0 mt-1">' + list.map(x => `<li>${FS.esc(x)}</li>`).join('') + '</ul>' : ''}</div>`);
+        $b.prop('disabled', false);
+      }
+    });
+    modal.show();
   };
 
   /* ---------- WebAuthn (odtlačok prsta) ---------- */
@@ -333,22 +493,48 @@
     });
   };
 
-  /* ---------- Android aplikácia: položka Nastavenia aplikácie ---------- */
+  $(document).on('click', '[data-print]', () => window.print());
+
+  /* ---------- cookies lišta ---------- */
   $(function () {
-    if (!FS.isApp() || !window.FSAndroid.openSettings) return;
-    const $li = $('<li class="nav-item"><a class="nav-link" href="#"><i class="bi bi-phone"></i> Nastavenia aplikácie</a></li>');
-    $li.find('a').on('click', (e) => { e.preventDefault(); window.FSAndroid.openSettings(); });
-    $('#nav .navbar-nav').last().append($li);
-    if (!$('#nav').length) $('.auth-card').append($('<div class="text-center mt-2"></div>').append($li.find('a').addClass('small text-muted')));
+    if (localStorage.getItem('fs3_cookies_ok') === '1') return;
+    $('#cookieBar').removeClass('d-none');
+    $('#cookieOk').on('click', () => { localStorage.setItem('fs3_cookies_ok', '1'); $('#cookieBar').addClass('d-none'); });
   });
 
-  $(document).on('click', '[data-print]', () => window.print());
+  /* ---------- prepnutie používateľa (admin) ---------- */
+  $(document).on('click', '#btnImpStop, #btnImpStop2', async (e) => {
+    e.preventDefault();
+    try { await FS.api('impersonate_stop'); location.href = 'index.php'; } catch (err) { FS.err(err); }
+  });
+  $(document).on('click', '[data-impersonate]', function () { FS.impersonate(this.dataset.impersonate); });
+  FS.impersonate = async (userId) => {
+    try { await FS.api('impersonate', { user_id: userId }); location.href = 'index.php'; } catch (err) { FS.err(err); }
+  };
+  $(document).on('click', '#btnImpersonate', async (e) => {
+    e.preventDefault();
+    let list;
+    try { list = (await FS.api('users_switch_list', {}, 'GET')).data; } catch (err) { FS.err(err); return; }
+    let $m = $('#impModal');
+    if (!$m.length) {
+      $m = $(`<div class="modal fade" id="impModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title"><i class="bi bi-people text-fs"></i> Prepnúť používateľa</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body"><p class="small text-muted">Uvidíš a budeš upravovať všetko presne ako vybraný používateľ. Späť sa vrátiš tlačidlom v žltej lište.</p><select class="form-select" id="impUser"></select></div>
+        <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Zrušiť</button><button type="button" class="btn btn-fs" id="impGo">Prepnúť</button></div>
+      </div></div></div>`).appendTo(document.body);
+      $m.find('#impGo').on('click', () => { const v = $('#impUser').val(); if (v) FS.impersonate(v); });
+    }
+    const $sel = $m.find('#impUser').empty();
+    list.forEach(u => $sel.append($('<option>').val(u.id).text(u.text)));
+    if ($sel.data('select2')) $sel.select2('destroy');
+    FS.select2($sel, { dropdownParent: $m });
+    bootstrap.Modal.getOrCreateInstance($m[0]).show();
+  });
 
   /* ---------- odhlásenie ---------- */
   $(document).on('click', '#btnLogout', async (e) => {
     e.preventDefault();
     try { await FS.api('logout'); } catch (err) { }
-    if (FS.isApp() && window.FSAndroid.onLogout) window.FSAndroid.onLogout();
     location.href = 'login.php';
   });
 })();

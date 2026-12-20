@@ -164,8 +164,6 @@ function wa_check_client_data(string $clientDataJSON, string $type, string $purp
     if (!hash_equals($saved['c'], (string)($cd['challenge'] ?? ''))) throw new RuntimeException('Nesprávna výzva');
     $origin = (string)($cd['origin'] ?? '');
     $ok = $origin === wa_origin();
-    // Android APK posiela origin "android:apk-key-hash:..." – povolíme aj ten
-    if (!$ok && str_starts_with($origin, 'android:apk-key-hash:')) $ok = true;
     if (!$ok) throw new RuntimeException('Nesprávny pôvod (origin): ' . $origin);
 }
 

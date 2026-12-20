@@ -43,16 +43,12 @@ body.bare { background: var(--lv-bg, #0f172a); margin: 0; }
 .lv-tools { position: fixed; right: 1vw; top: 10vh; opacity: .2; transition: opacity .2s; z-index: 10; display: flex; gap: .3rem; }
 .lv-tools:hover { opacity: 1; }
 .lv-page { position: fixed; left: 1vw; bottom: .3vh; font-size: 1.4vh; color: var(--lv-muted); z-index: 5; }
-.theme-picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+.theme-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: .5rem; }
+.theme-opt small { font-size: .72rem; text-align: center; line-height: 1.1; }
 .theme-opt { display: flex; flex-direction: column; align-items: center; gap: .25rem; cursor: pointer; }
 .theme-opt input { display: none; }
 .theme-opt .sw { width: 100%; height: 38px; border-radius: 10px; border: 2px solid transparent; }
 .theme-opt input:checked + .sw { border-color: var(--fs, #c81e1e); box-shadow: 0 0 0 3px rgba(200,30,30,.2); }
-.sw-dark { background: linear-gradient(135deg, #0f172a 50%, #b91c1c 50%); }
-.sw-light { background: linear-gradient(135deg, #eef2f7 50%, #334155 50%); }
-.sw-fire { background: linear-gradient(135deg, #3a0d0d 50%, #ea580c 50%); }
-.sw-blue { background: linear-gradient(135deg, #0f2557 50%, #2563eb 50%); }
-.sw-green { background: linear-gradient(135deg, #14532d 50%, #16a34a 50%); }
 .sw-custom { background: conic-gradient(#ef4444, #f59e0b, #22c55e, #3b82f6, #a855f7, #ef4444); }
 
 /* mobil – stĺpce automaticky, stránka sa posúva */

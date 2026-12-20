@@ -17,6 +17,7 @@ function page_header(string $title, string $active = '', array $opts = []): void
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="csrf-token" content="<?= h($csrf) ?>">
+<meta name="fs-uid" content="<?= (int)(current_user()['id'] ?? 0) ?>">
 <meta name="theme-color" content="#991b1b">
 <title><?= h($title) ?> · Firesport</title>
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
@@ -25,11 +26,12 @@ function page_header(string $title, string $active = '', array $opts = []): void
 <link href="assets/vendor/bootstrap-icons.min.css" rel="stylesheet">
 <link href="assets/vendor/dataTables.bootstrap5.min.css" rel="stylesheet">
 <link href="assets/vendor/responsive.bootstrap5.min.css" rel="stylesheet">
+<link href="assets/vendor/buttons.bootstrap5.min.css" rel="stylesheet">
 <link href="assets/vendor/select2.min.css" rel="stylesheet">
 <link href="assets/vendor/select2-bootstrap-5-theme.min.css" rel="stylesheet">
 <link href="assets/app.css?v=<?= $v ?>" rel="stylesheet">
 </head>
-<body class="<?= $bare ? 'bare' : 'd-flex flex-column min-vh-100' ?><?= str_contains($_SERVER['HTTP_USER_AGENT'] ?? '', 'FiresportApp') ? ' in-app' : '' ?>">
+<body class="<?= $bare ? 'bare' : 'd-flex flex-column min-vh-100' ?>">
 <?php if (!$bare): ?>
 <nav class="navbar navbar-expand-lg navbar-dark fs-navbar sticky-top">
   <div class="container-xl">
@@ -65,6 +67,8 @@ function page_header(string $title, string $active = '', array $opts = []): void
             <ul class="dropdown-menu dropdown-menu-end shadow border-0">
               <li><span class="dropdown-item-text small text-muted"><?= $u['role'] === 'admin' ? 'Administrátor' : 'Používateľ' ?></span></li>
               <li><a class="dropdown-item" href="profile.php"><i class="bi bi-fingerprint me-2 text-fs"></i>Profil a odtlačok prsta</a></li>
+              <?php if ($u['role'] === 'admin' && !sess('impersonator')): ?><li><a class="dropdown-item" href="#" id="btnImpersonate"><i class="bi bi-people me-2 text-fs"></i>Prepnúť používateľa</a></li><?php endif; ?>
+              <?php if (sess('impersonator')): ?><li><a class="dropdown-item" href="#" id="btnImpStop2"><i class="bi bi-arrow-return-left me-2 text-fs"></i>Vrátiť sa na pôvodný účet</a></li><?php endif; ?>
               <li><hr class="dropdown-divider"></li>
               <li><a class="dropdown-item" href="#" id="btnLogout"><i class="bi bi-box-arrow-right me-2"></i>Odhlásiť</a></li>
             </ul>
@@ -77,6 +81,15 @@ function page_header(string $title, string $active = '', array $opts = []): void
     </div>
   </div>
 </nav>
+<?php if (!$bare && sess('impersonator')): ?>
+<div class="impersonate-bar no-print">
+  <div class="container-xl d-flex flex-wrap align-items-center gap-2 small">
+    <i class="bi bi-person-bounding-box"></i>
+    <span class="flex-grow-1">Si prepnutý ako <b><?= h($u['name'] ?: $u['username']) ?></b> (<?= h($u['username']) ?>). Vidíš a upravuješ všetko ako tento používateľ.</span>
+    <button type="button" class="btn btn-sm btn-dark" id="btnImpStop"><i class="bi bi-arrow-return-left"></i> Vrátiť sa späť</button>
+  </div>
+</div>
+<?php endif; ?>
 <?php endif; ?>
 <main class="<?= $bare ? '' : 'flex-grow-1 py-3 py-md-4' ?>">
 <?php if (!$bare): ?><div class="<?= h($opts['container'] ?? 'container-xl') ?>"><?php endif; ?>
@@ -90,60 +103,21 @@ function page_footer(array $scripts = [], string $inline = ''): void
     if (!$bare) echo '</div>';
     echo '</main>';
     if (!$bare) {
-        $latest = [];
-        $season = null;
-        try {
-            $latest = q('SELECT id, name1, event_date FROM ' . t('events') . ' ORDER BY event_date DESC, id DESC LIMIT 4')->fetchAll();
-            $season = q('SELECT ls.id, CONCAT(l.name, " ", ls.year) AS name FROM ' . t('league_seasons') . ' ls LEFT JOIN ' . t('leagues') . ' l ON l.id=ls.league_id ORDER BY ls.active DESC, ls.year DESC LIMIT 1')->fetch();
-        } catch (Throwable $e) {
-        }
         $u = current_user();
         ?>
-<section class="prefooter no-print">
-  <div class="container-xl">
-    <div class="row g-4">
-      <div class="col-lg-4">
-        <div class="d-flex align-items-center gap-2 mb-2"><span class="brand-badge"><i class="bi bi-fire"></i></span><span class="fs-5 fw-bold text-white">Firesport</span></div>
-        <p class="small mb-3">Výsledky hasičských súťaží v požiarnom útoku – štartové listiny, časy, ligové bodovanie a živé výsledky pre divákov aj stream.</p>
-        <a class="btn btn-sm btn-outline-light" href="league.php"><i class="bi bi-trophy"></i> Ligová tabuľka</a>
-      </div>
-      <div class="col-6 col-lg-2">
-        <h6>Navigácia</h6>
-        <ul class="list-unstyled small">
-          <li><a href="index.php">Udalosti</a></li>
-          <li><a href="league.php">Liga</a></li>
-          <?php if ($u): ?><li><a href="profile.php">Môj profil</a></li><?php else: ?>
-          <li><a href="login.php">Prihlásenie</a></li>
-          <?php if (cfg('registration', true)): ?><li><a href="register.php">Registrácia</a></li><?php endif; ?><?php endif; ?>
-        </ul>
-      </div>
-      <div class="col-6 col-lg-3">
-        <h6>Posledné udalosti</h6>
-        <ul class="list-unstyled small">
-          <?php foreach ($latest as $ev): ?>
-            <li><a href="results.php?id=<?= (int)$ev['id'] ?>"><?= h($ev['name1']) ?></a> <span class="opacity-50"><?= h(date('j. n.', strtotime($ev['event_date']))) ?></span></li>
-          <?php endforeach; ?>
-          <?php if (!$latest): ?><li class="opacity-50">zatiaľ žiadne</li><?php endif; ?>
-        </ul>
-      </div>
-      <div class="col-lg-3">
-        <h6>Pre organizátorov</h6>
-        <ul class="list-unstyled small">
-          <li><i class="bi bi-grid-3x3 me-1"></i> Live tabuľka na veľkú obrazovku</li>
-          <li><i class="bi bi-broadcast me-1"></i> Overlay pre OBS stream</li>
-          <li><i class="bi bi-phone me-1"></i> Android aplikácia s odtlačkom prsta</li>
-          <?php if ($season): ?><li class="mt-2"><a href="league.php?season=<?= (int)$season['id'] ?>"><i class="bi bi-award me-1"></i><?= h($season['name']) ?></a></li><?php endif; ?>
-        </ul>
-      </div>
-    </div>
-  </div>
-</section>
 <footer class="site-footer no-print">
-  <div class="container-xl d-flex flex-wrap justify-content-between gap-2 small">
-    <span>© <?= date('Y') ?> Firesport · hasičský šport</span>
-    <span>verzia <?= $v ?></span>
+  <div class="container-xl d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+    <span><i class="bi bi-fire text-fs"></i> © <?= date('Y') ?> Firesport · hasičský šport</span>
+    <span class="d-flex gap-3"><a href="cookies.php">Cookies</a><span>verzia <?= $v ?></span></span>
   </div>
 </footer>
+<div class="cookie-bar no-print d-none" id="cookieBar">
+  <div class="container-xl d-flex flex-wrap align-items-center gap-2">
+    <i class="bi bi-cookie fs-4 text-fs"></i>
+    <div class="flex-grow-1 small">Táto stránka používa iba <b>nevyhnutné cookies</b> na prihlásenie a uloženie tvojich nastavení. Nepoužívame reklamné ani analytické cookies. <a href="cookies.php">Viac informácií</a></div>
+    <button type="button" class="btn btn-fs btn-sm px-3" id="cookieOk">Rozumiem</button>
+  </div>
+</div>
 <?php } ?>
 <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toasts"></div>
 <div class="modal fade" id="confirmModal" tabindex="-1">
@@ -166,6 +140,11 @@ function page_footer(array $scripts = [], string $inline = ''): void
 <script src="assets/vendor/dataTables.bootstrap5.min.js"></script>
 <script src="assets/vendor/dataTables.responsive.min.js"></script>
 <script src="assets/vendor/responsive.bootstrap5.min.js"></script>
+<script src="assets/vendor/dataTables.buttons.min.js"></script>
+<script src="assets/vendor/buttons.bootstrap5.min.js"></script>
+<script src="assets/vendor/jszip.min.js"></script>
+<script src="assets/vendor/buttons.html5.min.js"></script>
+<script src="assets/vendor/buttons.print.min.js"></script>
 <script src="assets/vendor/select2.min.js"></script>
 <script src="assets/vendor/Sortable.min.js"></script>
 <script src="assets/app.js?v=<?= $v ?>"></script>

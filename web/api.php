@@ -17,7 +17,7 @@ if ($raw && str_contains($_SERVER['CONTENT_TYPE'] ?? '', 'application/json')) {
 $IN = array_merge($_GET, $IN);
 
 // verejné akcie (bez prihlásenia a bez CSRF)
-$public = ['login', 'register', 'logout', 'me', 'wa_login_options', 'wa_login_verify', 'device_login', 'results', 'live', 'overlay', 'league', 'events_public', 'version'];
+$public = ['login', 'register', 'logout', 'me', 'wa_login_options', 'wa_login_verify', 'results', 'live', 'overlay', 'league', 'events_public', 'version'];
 
 function need_login(): array
 {
@@ -137,7 +137,7 @@ function live_sanitize(array $in): array
     }
     if (isset($in['mode']) && in_array($in['mode'], ['results', 'start'], true)) $c['mode'] = $in['mode'];
     if (isset($in['group']) && preg_match('/^(rotate|all|\d+-\d+)$/', (string)$in['group'])) $c['group'] = (string)$in['group'];
-    if (isset($in['theme']) && in_array($in['theme'], ['dark', 'light', 'fire', 'blue', 'green', 'custom'], true)) $c['theme'] = $in['theme'];
+    if (isset($in['theme']) && ($in['theme'] === 'custom' || isset(live_themes()[$in['theme']]))) $c['theme'] = $in['theme'];
     if (isset($in['title'])) $c['title'] = mb_substr(trim((string)$in['title']), 0, 80);
     if (isset($in['mobileAuto'])) $c['mobileAuto'] = (bool)$in['mobileAuto'];
     foreach ($d['colors'] as $k => $v) {
@@ -167,12 +167,6 @@ try {
             }
             login_user((int)$u['id']);
             $out = ['ok' => true, 'csrf' => csrf_token(), 'user' => ['id' => $u['id'], 'name' => $u['name'], 'role' => $u['role']]];
-            // Android aplikácia si môže vyžiadať token pre prihlásenie odtlačkom prsta
-            if (inp('device_token_request')) {
-                $tok = bin2hex(random_bytes(32));
-                q('INSERT INTO ' . t('device_tokens') . ' (user_id, token_hash, device_name) VALUES (?,?,?)', [$u['id'], hash('sha256', $tok), mb_substr((string)inp('device_name', 'Android'), 0, 120)]);
-                $out['device_token'] = $tok;
-            }
             json_out($out);
 
         case 'register':
@@ -195,16 +189,7 @@ try {
             login_user((int)db()->lastInsertId());
             json_out(['ok' => true, 'csrf' => csrf_token()]);
 
-        case 'device_login':
-            $tok = (string)inp('device_token');
-            $row = q('SELECT d.*, u.active FROM ' . t('device_tokens') . ' d JOIN ' . t('users') . ' u ON u.id=d.user_id WHERE d.token_hash=?', [hash('sha256', $tok)])->fetch();
-            if (!$row || !$row['active']) { usleep(500000); json_err('Zariadenie nie je spárované, prihlás sa heslom.', 401); }
-            q('UPDATE ' . t('device_tokens') . ' SET last_used=NOW() WHERE id=?', [$row['id']]);
-            login_user((int)$row['user_id']);
-            json_out(['ok' => true, 'csrf' => csrf_token()]);
-
         case 'logout':
-            if (inp('device_token')) q('DELETE FROM ' . t('device_tokens') . ' WHERE token_hash=?', [hash('sha256', (string)inp('device_token'))]);
             logout_user();
             json_out(['ok' => true]);
 
@@ -237,13 +222,38 @@ try {
         case 'my_credentials':
             $u = need_login();
             json_out(['ok' => true,
-                'webauthn' => q('SELECT id, name, created_at, last_used FROM ' . t('webauthn_credentials') . ' WHERE user_id=? ORDER BY id', [$u['id']])->fetchAll(),
-                'devices' => q('SELECT id, device_name AS name, created_at, last_used FROM ' . t('device_tokens') . ' WHERE user_id=? ORDER BY id', [$u['id']])->fetchAll()]);
+                'webauthn' => q('SELECT id, name, created_at, last_used FROM ' . t('webauthn_credentials') . ' WHERE user_id=? ORDER BY id', [$u['id']])->fetchAll()]);
 
         case 'my_credential_delete':
             $u = need_login();
-            $tbl = inp('kind') === 'device' ? 'device_tokens' : 'webauthn_credentials';
-            q('DELETE FROM ' . t($tbl) . ' WHERE id=? AND user_id=?', [(int)inp('id'), $u['id']]);
+            q('DELETE FROM ' . t('webauthn_credentials') . ' WHERE id=? AND user_id=?', [(int)inp('id'), $u['id']]);
+            json_out(['ok' => true]);
+
+        /* ---------- PREPNUTIE POUŽÍVATEĽA (admin) ---------- */
+        case 'users_switch_list':
+            need_admin();
+            json_out(['ok' => true, 'data' => q('SELECT id, CONCAT(IF(name<>"", name, username), " (", username, ", ", role, ")") AS text FROM ' . t('users') . ' WHERE active=1 AND id<>? ORDER BY name, username', [current_user()['id']])->fetchAll()]);
+
+        case 'impersonate':
+            $admin = need_admin();
+            if (sess('impersonator')) json_err('Najprv sa vráť na pôvodný účet.');
+            $target = q('SELECT id FROM ' . t('users') . ' WHERE id=? AND active=1', [(int)inp('user_id')])->fetchColumn();
+            if (!$target || (int)$target === (int)$admin['id']) json_err('Neplatný používateľ.');
+            session_regenerate_id(true);
+            sess_set('impersonator', (int)$admin['id']);
+            sess_set('uid', (int)$target);
+            error_log('[firesport_v3] admin ' . $admin['id'] . ' prepnutý na používateľa ' . $target);
+            json_out(['ok' => true]);
+
+        case 'impersonate_stop':
+            need_login();
+            $orig = (int)sess('impersonator');
+            if (!$orig) json_err('Nie si prepnutý.');
+            $isAdmin = q('SELECT role FROM ' . t('users') . ' WHERE id=? AND active=1', [$orig])->fetchColumn() === 'admin';
+            session_regenerate_id(true);
+            sess_set('impersonator', null);
+            if (!$isAdmin) { logout_user(); json_out(['ok' => true]); }
+            sess_set('uid', $orig);
             json_out(['ok' => true]);
 
         case 'change_password':
@@ -284,6 +294,15 @@ try {
             entity_delete($e, (int)inp('id'));
             json_out(['ok' => true]);
 
+        case 'entity_import':
+            need_admin();
+            $e = entity((string)inp('entity'));
+            if (!$e || $e['access'] !== 'admin') json_err('Import je dostupný iba pre číselníky administrácie.', 403);
+            $r = entity_import($e, (array)inp('rows', []));
+            if (!$r['ok']) json_out(['ok' => false, 'error' => 'Import sa nevykonal – opravte chyby v súbore.', 'errors' => $r['errors']]);
+            error_log('[firesport] import ' . $e['name'] . ' by user ' . current_user()['id'] . ': +' . $r['inserted'] . ' ~' . $r['updated']);
+            json_out($r);
+
         case 'lookups':
             need_login();
             json_out(['ok' => true,
@@ -319,6 +338,7 @@ try {
                 'team_label' => trim((string)($d['team_label'] ?? '')),
                 'is_league' => !empty($d['is_league']) ? 1 : 0,
                 'is_competitive' => !empty($d['is_competitive']) ? 1 : 0,
+                'is_paid' => !empty($d['is_paid']) ? 1 : 0,
                 'categ_type_id' => (int)($d['categ_type_id'] ?? 0) ?: null,
                 'sex_type_id' => (int)($d['sex_type_id'] ?? 0) ?: null,
                 'flag_type_id' => (int)($d['flag_type_id'] ?? 0) ?: default_flag_id(),
@@ -361,7 +381,7 @@ try {
                 touch_last((int)$a['event_id'], $id);
                 json_out(['ok' => true]);
             }
-            $allowed = ['team_id' => 'int', 'team_label' => 'str', 'is_league' => 'bool', 'is_competitive' => 'bool', 'categ_type_id' => 'int', 'sex_type_id' => 'int', 'flag_type_id' => 'int', 'note' => 'str'];
+            $allowed = ['team_id' => 'int', 'team_label' => 'str', 'is_league' => 'bool', 'is_competitive' => 'bool', 'is_paid' => 'bool', 'categ_type_id' => 'int', 'sex_type_id' => 'int', 'flag_type_id' => 'int', 'note' => 'str'];
             if (!isset($allowed[$field])) json_err('Pole sa nedá upraviť.');
             if ($allowed[$field] === 'int') $v = ((int)$val) ?: null;
             elseif ($allowed[$field] === 'bool') $v = in_array($val, [1, '1', true, 'true', 'on'], true) ? 1 : 0;
