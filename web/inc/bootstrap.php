@@ -237,6 +237,7 @@ function login_user(int $userId): void
 {
     session_start_isolated(true);
     session_regenerate_id(true);
+    $_SESSION['fs3'] = []; // pri prepnutí účtu nič nezostane z predchádzajúceho
     sess_set('uid', $userId);
     sess_set('csrf', bin2hex(random_bytes(16)));
     q('UPDATE ' . t('users') . ' SET last_login=NOW() WHERE id=?', [$userId]);

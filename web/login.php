@@ -14,6 +14,10 @@ page_header('Prihlásenie', '', ['bare' => true]);
     </div>
     <div class="card border-0">
       <div class="card-body p-4">
+        <div id="savedAccts" class="d-none mb-3">
+          <div class="small text-muted mb-2">Účty na tomto zariadení</div>
+          <div class="d-flex flex-column gap-1" id="savedList"></div>
+        </div>
         <form id="loginForm" autocomplete="on">
           <div class="form-floating mb-3">
             <input class="form-control" id="username" name="username" placeholder="meno" autocomplete="username webauthn" required autofocus maxlength="64">
@@ -42,10 +46,21 @@ $nextJs = json_encode($next);
 page_footer([], <<<JS
 const NEXT = $nextJs;
 const go = () => location.href = NEXT || 'index.php';
+// uložené účty – klik predvyplní meno, heslo alebo odtlačok sa zadáva vždy
+const saved = FS.accounts.list();
+if (saved.length) {
+  $('#savedAccts').removeClass('d-none');
+  saved.forEach(u => {
+    const b = $('<button type="button" class="acct-row border"></button>').html(FS.accountAvatar(u, 'md') + '<span class="flex-grow-1 text-start lh-sm"><b class="d-block"></b><small class="text-muted"></small></span><i class="bi bi-chevron-right text-muted"></i>');
+    b.find('b').text(u.name || u.username); b.find('small').text('@' + u.username);
+    b.on('click', () => { $('#username').val(u.username); $('#password').val('').trigger('focus'); $('.acct-row').removeClass('is-current'); b.addClass('is-current'); });
+    $('#savedList').append(b);
+  });
+}
 if (FS.webauthnSupported() && window.isSecureContext) {
   $('#waBox').removeClass('d-none');
   $('#btnFinger').on('click', async () => {
-    try { await FS.webauthnLogin($('#username').val()); go(); }
+    try { const r = await FS.webauthnLogin($('#username').val()); FS.accounts.save(r.user); go(); }
     catch (e) { if (e.name !== 'NotAllowedError') FS.err(e); else FS.toast('Prihlásenie zrušené', 'secondary'); }
   });
 }
@@ -54,6 +69,7 @@ $('#loginForm').on('submit', async (e) => {
   const data = { username: $('#username').val(), password: $('#password').val() };
   try {
     const r = await FS.api('login', data);
+    FS.accounts.save(r.user);
     go();
   } catch (err) { FS.err(err); }
 });

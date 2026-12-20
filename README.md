@@ -27,7 +27,7 @@ Stiahne vetvu `main` z GitHubu, prepíše súbory (okrem `config.local.php` a `v
 - Registrácia (`register.php`) – vypnúť sa dá v `config.local.php`: `'registration' => false`.
 - Udalosť a všetko k nej (pokusy, časy, poradie, základňa, nastavenie live tabuľky) môže upravovať **iba používateľ, ktorý ju založil**, a administrátor. Ostatní vidia výsledky.
 - Číselníky spravuje iba administrátor; v každom číselníku je **Import** z XLS/XLSX/CSV (hlavička = názvy stĺpcov, stĺpec ID = úprava existujúceho záznamu, inak nový; chyba v súbore = neuloží sa nič) a tlačidlo na stiahnutie vzoru.
-- Administrátor sa môže **prepnúť na iného používateľa** (menu používateľa → Prepnúť používateľa, alebo ikona v zozname používateľov) a vrátiť sa späť tlačidlom v žltej lište.
+- **Viac účtov na zariadení** (ako na sociálnych sieťach): menu používateľa → Pridať účet / Prepnúť účet. Zariadenie si pamätá iba zoznam účtov (bez hesiel), prepnutie vždy vyžaduje heslo alebo odtlačok prsta – platí pre všetkých vrátane admina.
 - Všetky tabuľky majú **Export** – kopírovať, CSV, Excel, PDF, tlač (exportujú sa vyfiltrované riadky).
 
 ## Zabezpečenie

@@ -26,20 +26,6 @@ function need_login(): array
     return $u;
 }
 
-/** Prepínať účty smie admin, alebo admin, ktorý je práve prepnutý na iný účet. Vráti ID pôvodného admina. */
-function switch_origin_admin(): int
-{
-    $u = need_login();
-    $imp = (int)sess('impersonator');
-    if ($imp) {
-        $role = q('SELECT role FROM ' . t('users') . ' WHERE id=? AND active=1', [$imp])->fetchColumn();
-        if ($role !== 'admin') json_err('Len pre administrátora.', 403);
-        return $imp;
-    }
-    if ($u['role'] !== 'admin') json_err('Len pre administrátora.', 403);
-    return (int)$u['id'];
-}
-
 function need_admin(): array
 {
     $u = need_login();
@@ -180,7 +166,7 @@ try {
                 q('UPDATE ' . t('users') . ' SET password_hash=? WHERE id=?', [password_hash((string)inp('password'), PASSWORD_DEFAULT), $u['id']]);
             }
             login_user((int)$u['id']);
-            $out = ['ok' => true, 'csrf' => csrf_token(), 'user' => ['id' => $u['id'], 'name' => $u['name'], 'role' => $u['role']]];
+            $out = ['ok' => true, 'csrf' => csrf_token(), 'user' => ['id' => (int)$u['id'], 'name' => $u['name'], 'username' => $u['username'], 'role' => $u['role']]];
             json_out($out);
 
         case 'register':
@@ -222,7 +208,7 @@ try {
             $u = q('SELECT * FROM ' . t('users') . ' WHERE id=? AND active=1', [$uid])->fetch();
             if (!$u) json_err('Účet je neaktívny.', 403);
             login_user($uid);
-            json_out(['ok' => true, 'csrf' => csrf_token()]);
+            json_out(['ok' => true, 'csrf' => csrf_token(), 'user' => ['id' => (int)$u['id'], 'name' => $u['name'], 'username' => $u['username'], 'role' => $u['role']]]);
 
         case 'wa_reg_options':
             $u = need_login();
@@ -241,50 +227,6 @@ try {
         case 'my_credential_delete':
             $u = need_login();
             q('DELETE FROM ' . t('webauthn_credentials') . ' WHERE id=? AND user_id=?', [(int)inp('id'), $u['id']]);
-            json_out(['ok' => true]);
-
-        /* ---------- PREPNUTIE POUŽÍVATEĽA (admin) ---------- */
-        case 'users_switch_list':
-            $origId = switch_origin_admin();
-            $cur = (int)current_user()['id'];
-            $rows = q('SELECT id, username, name, role, last_login FROM ' . t('users') . ' WHERE active=1 ORDER BY name, username')->fetchAll();
-            foreach ($rows as &$r) {
-                $r['id'] = (int)$r['id'];
-                $r['current'] = $r['id'] === $cur;
-                $r['origin'] = $r['id'] === $origId;
-                $r['text'] = ($r['name'] !== '' ? $r['name'] : $r['username']) . ' (' . $r['username'] . ')';
-            }
-            unset($r);
-            json_out(['ok' => true, 'data' => $rows, 'origin_id' => $origId, 'current_id' => $cur]);
-
-        case 'impersonate':
-            $origId = switch_origin_admin();
-            $targetId = (int)inp('user_id');
-            if ($targetId === (int)current_user()['id']) json_out(['ok' => true]);
-            if ($targetId === $origId) {
-                // návrat na vlastný účet
-                session_regenerate_id(true);
-                sess_set('impersonator', null);
-                sess_set('uid', $origId);
-                json_out(['ok' => true]);
-            }
-            $target = q('SELECT id FROM ' . t('users') . ' WHERE id=? AND active=1', [$targetId])->fetchColumn();
-            if (!$target) json_err('Neplatný používateľ.');
-            session_regenerate_id(true);
-            sess_set('impersonator', $origId);
-            sess_set('uid', (int)$target);
-            error_log('[firesport_v3] admin ' . $origId . ' prepnutý na používateľa ' . $target);
-            json_out(['ok' => true]);
-
-        case 'impersonate_stop':
-            need_login();
-            $orig = (int)sess('impersonator');
-            if (!$orig) json_err('Nie si prepnutý.');
-            $isAdmin = q('SELECT role FROM ' . t('users') . ' WHERE id=? AND active=1', [$orig])->fetchColumn() === 'admin';
-            session_regenerate_id(true);
-            sess_set('impersonator', null);
-            if (!$isAdmin) { logout_user(); json_out(['ok' => true]); }
-            sess_set('uid', $orig);
             json_out(['ok' => true]);
 
         case 'change_password':

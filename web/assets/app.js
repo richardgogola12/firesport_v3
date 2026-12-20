@@ -553,97 +553,99 @@
     if (standalone()) document.documentElement.classList.add('pwa-standalone');
   })();
 
-  /* ---------- prepnutie používateľa (admin) ---------- */
-  // Prepínanie účtov v štýle sociálnych sietí
-  const RECENT_KEY = 'fs3_recent_accounts';
+  /* ---------- Viac účtov na zariadení (ako na sociálnych sieťach) ----------
+   * V zariadení sa pamätá iba zoznam účtov (meno, prihlasovacie meno) – žiadne heslá ani tokeny.
+   * Prepnutie na iný účet vždy vyžaduje prihlásenie heslom alebo odtlačkom prsta. */
+  const ACC_KEY = 'fs3_accounts';
   const avHue = (id) => (Number(id) * 47) % 360;
-  const avIni = (u) => { const n = (u.name || u.username || '?').trim().split(/\s+/); return ((n[0] || '?')[0] + (n.length > 1 ? n[n.length - 1][0] : '')).toUpperCase(); };
+  const avIni = (u) => { const n = String(u.name || u.username || '?').trim().split(/\s+/); return ((n[0] || '?')[0] + (n.length > 1 ? n[n.length - 1][0] : '')).toUpperCase(); };
   const avatar = (u, size) => `<span class="avatar${size ? ' avatar-' + size : ''}" style="--av-h:${avHue(u.id)}">${FS.esc(avIni(u))}</span>`;
-  const recentGet = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch (e) { return []; } };
-  const recentAdd = (u) => {
-    const l = recentGet().filter(x => String(x.id) !== String(u.id));
-    l.unshift({ id: u.id, name: u.name, username: u.username, role: u.role });
-    localStorage.setItem(RECENT_KEY, JSON.stringify(l.slice(0, 6)));
+  FS.accounts = {
+    list() { try { return (JSON.parse(localStorage.getItem(ACC_KEY) || '[]') || []).filter(a => a && a.username); } catch (e) { return []; } },
+    save(u) {
+      if (!u || !u.username) return;
+      const l = this.list().filter(x => x.username !== u.username);
+      l.unshift({ id: Number(u.id) || 0, name: u.name || '', username: u.username });
+      localStorage.setItem(ACC_KEY, JSON.stringify(l.slice(0, 8)));
+    },
+    remove(username) { localStorage.setItem(ACC_KEY, JSON.stringify(this.list().filter(x => x.username !== username))); },
   };
-  // posledné účty priamo v menu
+  FS.accountAvatar = avatar;
+
+  // aktuálny účet si zapamätaj a v menu ukáž ostatné účty z tohto zariadenia
   (function () {
+    const menu = document.querySelector('.acct-menu');
     const box = document.getElementById('acctRecent');
-    if (!box) return;
-    const cur = FS.uid();
-    const skip = new Set([cur, ...[...document.querySelectorAll('.acct-menu [data-impersonate]')].map(a => a.dataset.impersonate)]);
-    const list = recentGet().filter(u => !skip.has(String(u.id))).slice(0, 3);
-    box.outerHTML = list.map(u => `<li><a class="dropdown-item acct-item" href="#" data-impersonate="${Number(u.id)}" data-name="${FS.esc(u.name || u.username)}">${avatar(u)}<span class="lh-sm"><b class="d-block">${FS.esc(u.name || u.username)}</b><small class="text-muted">@${FS.esc(u.username)}</small></span></a></li>`).join('');
+    if (!menu || !box) return;
+    const me = { id: menu.dataset.meId, name: menu.dataset.meName, username: menu.dataset.meUsername };
+    const others = FS.accounts.list().filter(u => u.username !== me.username);
+    // aktuálny účet daj na začiatok zoznamu, ale nemeň poradie ostatných
+    const l = FS.accounts.list().filter(x => x.username !== me.username);
+    localStorage.setItem(ACC_KEY, JSON.stringify([{ id: Number(me.id), name: me.name, username: me.username }, ...l].slice(0, 8)));
+    box.outerHTML = others.map(u => `<li><a class="dropdown-item acct-item" href="#" data-switch="${FS.esc(u.username)}">${avatar(u)}<span class="lh-sm"><b class="d-block">${FS.esc(u.name || u.username)}</b><small class="text-muted">@${FS.esc(u.username)}</small></span><i class="bi bi-lock ms-auto text-muted small" title="Vyžaduje prihlásenie"></i></a></li>`).join('');
   })();
 
-  FS.impersonate = async (userId, info) => {
-    const name = info && (info.name || info.username);
-    const ov = document.createElement('div');
-    ov.className = 'acct-switching';
-    ov.innerHTML = `<div class="text-center">${info ? avatar(info, 'xl') : ''}<div class="spinner-border text-light my-3"></div><div class="fs-5 fw-semibold">Prepínam${name ? ' na ' + FS.esc(name) : ''}…</div></div>`;
-    document.body.appendChild(ov);
-    try {
-      await FS.api('impersonate', { user_id: userId });
-      if (info) recentAdd(info);
-      setTimeout(() => { location.href = 'index.php'; }, 350);
-    } catch (err) { ov.remove(); FS.err(err); }
-  };
-  $(document).on('click', '[data-impersonate]', function (e) {
-    e.preventDefault();
-    const hit = recentGet().find(u => String(u.id) === this.dataset.impersonate);
-    FS.impersonate(this.dataset.impersonate, hit || (this.dataset.name ? { id: this.dataset.impersonate, name: this.dataset.name, username: this.dataset.username || '', role: this.dataset.role || '' } : null));
-  });
-  $(document).on('click', '#btnImpStop, #btnImpStop2', async (e) => {
-    e.preventDefault();
-    const ov = document.createElement('div'); ov.className = 'acct-switching';
-    ov.innerHTML = '<div class="text-center"><div class="spinner-border text-light my-3"></div><div class="fs-5 fw-semibold">Vraciam sa na tvoj účet…</div></div>';
-    document.body.appendChild(ov);
-    try { await FS.api('impersonate_stop'); location.href = 'index.php'; } catch (err) { ov.remove(); FS.err(err); }
-  });
-
-  $(document).on('click', '#btnImpersonate', async (e) => {
-    e.preventDefault();
-    let res;
-    try { res = await FS.api('users_switch_list', {}, 'GET'); } catch (err) { FS.err(err); return; }
-    const users = res.data;
-    let $m = $('#acctModal');
-    if (!$m.length) {
-      $m = $(`<div class="modal fade" id="acctModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered modal-dialog-scrollable acct-modal"><div class="modal-content">
-        <div class="modal-header border-0 pb-0"><h5 class="modal-title fw-bold">Prepnúť účet</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-        <div class="px-3 pt-2"><div class="input-group acct-search"><span class="input-group-text"><i class="bi bi-search"></i></span><input type="search" class="form-control" placeholder="Hľadať meno alebo používateľa…" autocomplete="off"></div></div>
-        <div class="modal-body pt-2"><div class="acct-list"></div></div>
-        <div class="modal-footer border-0 pt-0 small text-muted d-block text-center"><i class="bi bi-shield-lock me-1"></i>Uvidíš aplikáciu presne ako vybraný používateľ. Späť sa vrátiš jedným klikom.</div>
-      </div></div></div>`).appendTo(document.body);
-      $m.on('input', 'input[type=search]', function () {
-        const q = this.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-        $m.find('.acct-row').each(function () { $(this).toggle(!q || this.dataset.q.includes(q)); });
-        $m.find('.acct-sec').toggle(!q);
-      });
-      $m.on('shown.bs.modal', () => $m.find('input[type=search]').trigger('focus'));
+  // okno prihlásenia do iného účtu
+  FS.switchAccount = function (username) {
+    const known = username ? FS.accounts.list().find(a => a.username === username) : null;
+    $('#acctLogin').remove();
+    const $m = $(`<div class="modal fade" id="acctLogin" tabindex="-1"><div class="modal-dialog modal-dialog-centered acct-modal"><form class="modal-content" novalidate autocomplete="on">
+      <div class="modal-header border-0 pb-0"><h5 class="modal-title fw-bold">${known ? 'Prepnúť účet' : 'Pridať účet'}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body pt-2">
+        <div class="text-center mb-3 acct-who"></div>
+        <div class="mb-2 acct-user-field"><label class="form-label small text-muted mb-1">Prihlasovacie meno</label><input class="form-control form-control-lg" name="username" autocomplete="username" autocapitalize="none" required></div>
+        <div class="mb-2"><label class="form-label small text-muted mb-1">Heslo</label><input class="form-control form-control-lg" type="password" name="password" autocomplete="current-password"></div>
+        <div class="acct-err text-danger small mb-2"></div>
+        <button type="submit" class="btn btn-fs btn-lg w-100 fw-semibold">Prihlásiť sa</button>
+        <div class="acct-or text-center text-muted small my-2">alebo</div>
+        <button type="button" class="btn btn-outline-secondary btn-lg w-100 acct-wa"><i class="bi bi-fingerprint"></i> Odtlačkom prsta</button>
+        ${known ? '<div class="text-center mt-3"><a href="#" class="small text-muted acct-forget">Odstrániť tento účet z tohto zariadenia</a></div>' : ''}
+      </div>
+      <div class="modal-footer border-0 pt-0 small text-muted d-block text-center"><i class="bi bi-shield-lock me-1"></i>Z bezpečnostných dôvodov sa pri prepnutí vždy prihlasuješ.</div>
+    </form></div></div>`).appendTo(document.body);
+    if (known) {
+      $m.find('.acct-who').html(`${avatar(known, 'xl')}<div class="fw-bold fs-5 mt-2">${FS.esc(known.name || known.username)}</div><div class="text-muted small">@${FS.esc(known.username)}</div>`);
+      $m.find('[name=username]').val(known.username);
+      $m.find('.acct-user-field').addClass('d-none');
     }
-    const recentIds = recentGet().map(u => String(u.id));
-    const row = (u) => `<button type="button" class="acct-row${u.current ? ' is-current' : ''}" data-id="${u.id}" data-q="${FS.esc((u.name + ' ' + u.username).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase())}">
-        ${avatar(u, 'md')}
-        <span class="flex-grow-1 text-start lh-sm"><b class="d-block">${FS.esc(u.name || u.username)}</b><small class="text-muted">@${FS.esc(u.username)}${u.origin ? ' · tvoj účet' : ''}</small></span>
-        ${u.role === 'admin' ? '<span class="badge rounded-pill text-bg-light border">admin</span>' : ''}
-        ${u.current ? '<i class="bi bi-check-circle-fill text-primary fs-5"></i>' : '<i class="bi bi-chevron-right text-muted"></i>'}
-      </button>`;
-    const origin = users.filter(u => u.origin);
-    const recent = recentIds.map(id => users.find(u => String(u.id) === id && !u.origin)).filter(Boolean).slice(0, 4);
-    const rest = users.filter(u => !u.origin && !recent.includes(u));
-    let html = '';
-    if (origin.length) html += '<div class="acct-sec">Tvoj účet</div>' + origin.map(row).join('');
-    if (recent.length) html += '<div class="acct-sec">Naposledy použité</div>' + recent.map(row).join('');
-    html += '<div class="acct-sec">Všetky účty</div>' + rest.map(row).join('');
-    $m.find('.acct-list').html(html);
-    $m.find('input[type=search]').val('');
-    $m.off('click.acct').on('click.acct', '.acct-row', function () {
-      const u = users.find(x => String(x.id) === this.dataset.id);
-      if (!u || u.current) return;
-      bootstrap.Modal.getInstance($m[0])?.hide();
-      FS.impersonate(u.id, u);
+    if (!FS.webauthnSupported()) $m.find('.acct-wa, .acct-or').addClass('d-none');
+    const modal = new bootstrap.Modal($m[0]);
+    $m.on('shown.bs.modal', () => $m.find(known ? '[name=password]' : '[name=username]').trigger('focus'));
+    $m.on('hidden.bs.modal', () => { modal.dispose(); $m.remove(); });
+    const done = (r) => {
+      const u = (r && r.user) || { username: $m.find('[name=username]').val() };
+      modal.hide();
+      const ov = document.createElement('div'); ov.className = 'acct-switching';
+      ov.innerHTML = `<div class="text-center">${avatar(u, 'xl')}<div class="spinner-border text-light my-3"></div><div class="fs-5 fw-semibold">Prepínam na ${FS.esc(u.name || u.username)}…</div></div>`;
+      document.body.appendChild(ov);
+      FS.accounts.save(u);
+      setTimeout(() => { location.href = 'index.php'; }, 400);
+    };
+    const err = (e) => $m.find('.acct-err').text(e.message || String(e));
+    $m.find('form').on('submit', async (e) => {
+      e.preventDefault();
+      $m.find('.acct-err').text('');
+      const username = $m.find('[name=username]').val().trim(), password = $m.find('[name=password]').val();
+      if (!username || !password) { err('Zadaj prihlasovacie meno aj heslo.'); return; }
+      const $b = $m.find('[type=submit]').prop('disabled', true);
+      try { done(await FS.api('login', { username, password })); } catch (ex) { err(ex); $b.prop('disabled', false); }
     });
-    bootstrap.Modal.getOrCreateInstance($m[0]).show();
-  });
+    $m.on('click', '.acct-wa', async () => {
+      $m.find('.acct-err').text('');
+      try { done(await FS.webauthnLogin($m.find('[name=username]').val().trim())); }
+      catch (ex) { err(ex.name === 'NotAllowedError' ? 'Prihlásenie odtlačkom bolo zrušené.' : ex); }
+    });
+    $m.on('click', '.acct-forget', (e) => {
+      e.preventDefault();
+      FS.accounts.remove(known.username);
+      modal.hide();
+      $(`.acct-menu [data-switch="${CSS.escape(known.username)}"]`).closest('li').remove();
+      FS.toast('Účet bol odstránený z tohto zariadenia');
+    });
+    modal.show();
+  };
+  $(document).on('click', '[data-switch]', function (e) { e.preventDefault(); FS.switchAccount(this.dataset.switch); });
+  $(document).on('click', '#btnAddAccount', (e) => { e.preventDefault(); FS.switchAccount(null); });
 
   /* ---------- odhlásenie ---------- */
   $(document).on('click', '#btnLogout', async (e) => {

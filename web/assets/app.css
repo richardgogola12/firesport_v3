@@ -129,7 +129,6 @@ tr.sortable-ghost > * { background: #e0ecff !important; }
 .site-footer a { color: #475569; }
 .site-footer a:hover { color: var(--fs); }
 .cookie-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1080; background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -8px 30px rgba(15,23,42,.12); padding: .75rem 0; }
-.impersonate-bar { background: #fde68a; color: #713f12; padding: .45rem 0; border-bottom: 1px solid #f59e0b; }
 
 /* ---------- mobil ---------- */
 @media (max-width: 575.98px) {
@@ -175,4 +174,5 @@ tr.dt-filters .form-select { padding-right: 1.5rem; padding-left: .45rem; backgr
 .acct-row.is-current { background: #eef4ff; cursor: default; }
 .acct-switching { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(135deg, rgba(127,29,29,.96), rgba(220,38,38,.96)); animation: acctIn .25s ease; }
 @keyframes acctIn { from { opacity: 0; } to { opacity: 1; } }
-.impersonate-bar .avatar { width: 26px; height: 26px; font-size: .65rem; }
+.acct-modal .form-control-lg { font-size: 1rem; border-radius: 12px; }
+.acct-modal .btn-lg { border-radius: 12px; font-size: 1rem; }
