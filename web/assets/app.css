@@ -18,7 +18,12 @@ a { text-decoration: none; }
 .fs-navbar .nav-link:hover { color: #fff; background: rgba(255,255,255,.1); }
 .fs-navbar .nav-link.active { color: #fff; background: rgba(255,255,255,.18); }
 .brand-badge { width: 34px; height: 34px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: #fff; color: var(--fs); font-size: 1.15rem; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
-.avatar { width: 30px; height: 30px; border-radius: 50%; background: #fff; color: var(--fs); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: .85rem; }
+.avatar { --av-h: 0; width: 34px; height: 34px; flex: 0 0 auto; border-radius: 50%; background: linear-gradient(135deg, hsl(var(--av-h) 70% 55%), hsl(calc(var(--av-h) + 40) 70% 40%)); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: .8rem; letter-spacing: .02em; }
+.avatar-nav { width: 32px; height: 32px; box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
+.avatar-xs { width: 22px; height: 22px; font-size: .6rem; }
+.avatar-md { width: 44px; height: 44px; font-size: .95rem; }
+.avatar-lg { width: 52px; height: 52px; font-size: 1.1rem; }
+.avatar-xl { width: 84px; height: 84px; font-size: 1.8rem; box-shadow: 0 0 0 4px rgba(255,255,255,.9); }
 .dropdown-menu { border-radius: 12px; padding: .4rem; }
 .dropdown-item { border-radius: 8px; padding: .45rem .75rem; }
 .dropdown-item:active { background: var(--fs); }
@@ -150,3 +155,24 @@ tr.dt-filters .form-select { padding-right: 1.5rem; padding-left: .45rem; backgr
 /* PWA */
 .pwa-update { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 2000; background: #1f2937; color: #fff; border-radius: 12px; padding: .55rem .6rem .55rem 1rem; display: flex; align-items: center; gap: .7rem; font-size: .9rem; max-width: calc(100% - 2rem); }
 .pwa-standalone .fs-navbar { padding-top: env(safe-area-inset-top); }
+
+/* Prepínanie účtov (štýl sociálnych sietí) */
+.acct-menu { min-width: 290px; padding: .5rem; border-radius: 14px; }
+.acct-menu .dropdown-item { border-radius: 10px; padding: .5rem .6rem; }
+.acct-head { padding: .5rem .6rem .75rem; margin-bottom: .25rem; border-bottom: 1px solid #eef0f3; }
+.acct-head a:hover b { text-decoration: underline; }
+.acct-item { display: flex !important; align-items: center; gap: .75rem; }
+.acct-plus { width: 34px; height: 34px; border-radius: 50%; background: #eef0f3; display: inline-flex; align-items: center; justify-content: center; margin-right: .75rem; color: #374151; }
+.acct-menu .dropdown-item:has(.acct-plus) { display: flex; align-items: center; }
+.acct-modal .modal-content { border: 0; border-radius: 18px; }
+.acct-modal { max-width: 440px; }
+.acct-search .input-group-text, .acct-search .form-control { background: #f1f3f6; border: 0; }
+.acct-search .input-group-text { border-radius: 999px 0 0 999px; padding-left: 1rem; }
+.acct-search .form-control { border-radius: 0 999px 999px 0; box-shadow: none !important; }
+.acct-sec { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #6b7280; margin: .8rem .5rem .3rem; }
+.acct-row { width: 100%; display: flex; align-items: center; gap: .8rem; padding: .55rem .6rem; border: 0; background: transparent; border-radius: 12px; transition: background .15s; }
+.acct-row:hover { background: #f3f4f6; }
+.acct-row.is-current { background: #eef4ff; cursor: default; }
+.acct-switching { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(135deg, rgba(127,29,29,.96), rgba(220,38,38,.96)); animation: acctIn .25s ease; }
+@keyframes acctIn { from { opacity: 0; } to { opacity: 1; } }
+.impersonate-bar .avatar { width: 26px; height: 26px; font-size: .65rem; }

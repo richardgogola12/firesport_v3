@@ -554,31 +554,94 @@
   })();
 
   /* ---------- prepnutie používateľa (admin) ---------- */
+  // Prepínanie účtov v štýle sociálnych sietí
+  const RECENT_KEY = 'fs3_recent_accounts';
+  const avHue = (id) => (Number(id) * 47) % 360;
+  const avIni = (u) => { const n = (u.name || u.username || '?').trim().split(/\s+/); return ((n[0] || '?')[0] + (n.length > 1 ? n[n.length - 1][0] : '')).toUpperCase(); };
+  const avatar = (u, size) => `<span class="avatar${size ? ' avatar-' + size : ''}" style="--av-h:${avHue(u.id)}">${FS.esc(avIni(u))}</span>`;
+  const recentGet = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch (e) { return []; } };
+  const recentAdd = (u) => {
+    const l = recentGet().filter(x => String(x.id) !== String(u.id));
+    l.unshift({ id: u.id, name: u.name, username: u.username, role: u.role });
+    localStorage.setItem(RECENT_KEY, JSON.stringify(l.slice(0, 6)));
+  };
+  // posledné účty priamo v menu
+  (function () {
+    const box = document.getElementById('acctRecent');
+    if (!box) return;
+    const cur = FS.uid();
+    const skip = new Set([cur, ...[...document.querySelectorAll('.acct-menu [data-impersonate]')].map(a => a.dataset.impersonate)]);
+    const list = recentGet().filter(u => !skip.has(String(u.id))).slice(0, 3);
+    box.outerHTML = list.map(u => `<li><a class="dropdown-item acct-item" href="#" data-impersonate="${Number(u.id)}" data-name="${FS.esc(u.name || u.username)}">${avatar(u)}<span class="lh-sm"><b class="d-block">${FS.esc(u.name || u.username)}</b><small class="text-muted">@${FS.esc(u.username)}</small></span></a></li>`).join('');
+  })();
+
+  FS.impersonate = async (userId, info) => {
+    const name = info && (info.name || info.username);
+    const ov = document.createElement('div');
+    ov.className = 'acct-switching';
+    ov.innerHTML = `<div class="text-center">${info ? avatar(info, 'xl') : ''}<div class="spinner-border text-light my-3"></div><div class="fs-5 fw-semibold">Prepínam${name ? ' na ' + FS.esc(name) : ''}…</div></div>`;
+    document.body.appendChild(ov);
+    try {
+      await FS.api('impersonate', { user_id: userId });
+      if (info) recentAdd(info);
+      setTimeout(() => { location.href = 'index.php'; }, 350);
+    } catch (err) { ov.remove(); FS.err(err); }
+  };
+  $(document).on('click', '[data-impersonate]', function (e) {
+    e.preventDefault();
+    const hit = recentGet().find(u => String(u.id) === this.dataset.impersonate);
+    FS.impersonate(this.dataset.impersonate, hit || (this.dataset.name ? { id: this.dataset.impersonate, name: this.dataset.name, username: this.dataset.username || '', role: this.dataset.role || '' } : null));
+  });
   $(document).on('click', '#btnImpStop, #btnImpStop2', async (e) => {
     e.preventDefault();
-    try { await FS.api('impersonate_stop'); location.href = 'index.php'; } catch (err) { FS.err(err); }
+    const ov = document.createElement('div'); ov.className = 'acct-switching';
+    ov.innerHTML = '<div class="text-center"><div class="spinner-border text-light my-3"></div><div class="fs-5 fw-semibold">Vraciam sa na tvoj účet…</div></div>';
+    document.body.appendChild(ov);
+    try { await FS.api('impersonate_stop'); location.href = 'index.php'; } catch (err) { ov.remove(); FS.err(err); }
   });
-  $(document).on('click', '[data-impersonate]', function () { FS.impersonate(this.dataset.impersonate); });
-  FS.impersonate = async (userId) => {
-    try { await FS.api('impersonate', { user_id: userId }); location.href = 'index.php'; } catch (err) { FS.err(err); }
-  };
+
   $(document).on('click', '#btnImpersonate', async (e) => {
     e.preventDefault();
-    let list;
-    try { list = (await FS.api('users_switch_list', {}, 'GET')).data; } catch (err) { FS.err(err); return; }
-    let $m = $('#impModal');
+    let res;
+    try { res = await FS.api('users_switch_list', {}, 'GET'); } catch (err) { FS.err(err); return; }
+    const users = res.data;
+    let $m = $('#acctModal');
     if (!$m.length) {
-      $m = $(`<div class="modal fade" id="impModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
-        <div class="modal-header"><h5 class="modal-title"><i class="bi bi-people text-fs"></i> Prepnúť používateľa</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-        <div class="modal-body"><p class="small text-muted">Uvidíš a budeš upravovať všetko presne ako vybraný používateľ. Späť sa vrátiš tlačidlom v žltej lište.</p><select class="form-select" id="impUser"></select></div>
-        <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Zrušiť</button><button type="button" class="btn btn-fs" id="impGo">Prepnúť</button></div>
+      $m = $(`<div class="modal fade" id="acctModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered modal-dialog-scrollable acct-modal"><div class="modal-content">
+        <div class="modal-header border-0 pb-0"><h5 class="modal-title fw-bold">Prepnúť účet</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="px-3 pt-2"><div class="input-group acct-search"><span class="input-group-text"><i class="bi bi-search"></i></span><input type="search" class="form-control" placeholder="Hľadať meno alebo používateľa…" autocomplete="off"></div></div>
+        <div class="modal-body pt-2"><div class="acct-list"></div></div>
+        <div class="modal-footer border-0 pt-0 small text-muted d-block text-center"><i class="bi bi-shield-lock me-1"></i>Uvidíš aplikáciu presne ako vybraný používateľ. Späť sa vrátiš jedným klikom.</div>
       </div></div></div>`).appendTo(document.body);
-      $m.find('#impGo').on('click', () => { const v = $('#impUser').val(); if (v) FS.impersonate(v); });
+      $m.on('input', 'input[type=search]', function () {
+        const q = this.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        $m.find('.acct-row').each(function () { $(this).toggle(!q || this.dataset.q.includes(q)); });
+        $m.find('.acct-sec').toggle(!q);
+      });
+      $m.on('shown.bs.modal', () => $m.find('input[type=search]').trigger('focus'));
     }
-    const $sel = $m.find('#impUser').empty();
-    list.forEach(u => $sel.append($('<option>').val(u.id).text(u.text)));
-    if ($sel.data('select2')) $sel.select2('destroy');
-    FS.select2($sel, { dropdownParent: $m });
+    const recentIds = recentGet().map(u => String(u.id));
+    const row = (u) => `<button type="button" class="acct-row${u.current ? ' is-current' : ''}" data-id="${u.id}" data-q="${FS.esc((u.name + ' ' + u.username).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase())}">
+        ${avatar(u, 'md')}
+        <span class="flex-grow-1 text-start lh-sm"><b class="d-block">${FS.esc(u.name || u.username)}</b><small class="text-muted">@${FS.esc(u.username)}${u.origin ? ' · tvoj účet' : ''}</small></span>
+        ${u.role === 'admin' ? '<span class="badge rounded-pill text-bg-light border">admin</span>' : ''}
+        ${u.current ? '<i class="bi bi-check-circle-fill text-primary fs-5"></i>' : '<i class="bi bi-chevron-right text-muted"></i>'}
+      </button>`;
+    const origin = users.filter(u => u.origin);
+    const recent = recentIds.map(id => users.find(u => String(u.id) === id && !u.origin)).filter(Boolean).slice(0, 4);
+    const rest = users.filter(u => !u.origin && !recent.includes(u));
+    let html = '';
+    if (origin.length) html += '<div class="acct-sec">Tvoj účet</div>' + origin.map(row).join('');
+    if (recent.length) html += '<div class="acct-sec">Naposledy použité</div>' + recent.map(row).join('');
+    html += '<div class="acct-sec">Všetky účty</div>' + rest.map(row).join('');
+    $m.find('.acct-list').html(html);
+    $m.find('input[type=search]').val('');
+    $m.off('click.acct').on('click.acct', '.acct-row', function () {
+      const u = users.find(x => String(x.id) === this.dataset.id);
+      if (!u || u.current) return;
+      bootstrap.Modal.getInstance($m[0])?.hide();
+      FS.impersonate(u.id, u);
+    });
     bootstrap.Modal.getOrCreateInstance($m[0]).show();
   });
 

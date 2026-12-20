@@ -57,5 +57,5 @@ Stiahne vetvu `main` z GitHubu, prepíše súbory (okrem `config.local.php` a `v
 | `cookies.php` | informácie o cookies |
 
 ## PWA
-Web sa dá nainštalovať ako aplikácia (Android/Chrome: tlačidlo „Inštalovať“ v menu, iPhone: Safari → Zdieľať → Pridať na plochu). `manifest.json` + service worker `sw.php` (cache statických súborov podľa verzie, stránky a API vždy zo siete, bez pripojenia sa zobrazí `offline.html`). Po aktualizácii webu aplikácia ponúkne „Obnoviť“. PWA vyžaduje HTTPS.
+Web sa dá nainštalovať ako aplikácia (Android/Chrome: tlačidlo „Inštalovať“ v menu, iPhone: Safari → Zdieľať → Pridať na plochu). `manifest.json` + service worker `sw.php` (cache statických súborov podľa verzie, stránky a API vždy zo siete, bez pripojenia sa zobrazí `offline.html`). Po aktualizácii webu aplikácia ponúkne „Obnoviť“. PWA vyžaduje HTTPS. Pozor: `id` v manifeste sa počíta voči koreňu domény, preto je napevno `/firesportv3/` (pri `./` by sa aplikácia zliala s inými PWA na rovnakej doméne).
 | `profile.php` | odtlačok prsta (WebAuthn), zmena hesla |

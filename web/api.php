@@ -26,6 +26,20 @@ function need_login(): array
     return $u;
 }
 
+/** Prepínať účty smie admin, alebo admin, ktorý je práve prepnutý na iný účet. Vráti ID pôvodného admina. */
+function switch_origin_admin(): int
+{
+    $u = need_login();
+    $imp = (int)sess('impersonator');
+    if ($imp) {
+        $role = q('SELECT role FROM ' . t('users') . ' WHERE id=? AND active=1', [$imp])->fetchColumn();
+        if ($role !== 'admin') json_err('Len pre administrátora.', 403);
+        return $imp;
+    }
+    if ($u['role'] !== 'admin') json_err('Len pre administrátora.', 403);
+    return (int)$u['id'];
+}
+
 function need_admin(): array
 {
     $u = need_login();
@@ -231,18 +245,35 @@ try {
 
         /* ---------- PREPNUTIE POUŽÍVATEĽA (admin) ---------- */
         case 'users_switch_list':
-            need_admin();
-            json_out(['ok' => true, 'data' => q('SELECT id, CONCAT(IF(name<>"", name, username), " (", username, ", ", role, ")") AS text FROM ' . t('users') . ' WHERE active=1 AND id<>? ORDER BY name, username', [current_user()['id']])->fetchAll()]);
+            $origId = switch_origin_admin();
+            $cur = (int)current_user()['id'];
+            $rows = q('SELECT id, username, name, role, last_login FROM ' . t('users') . ' WHERE active=1 ORDER BY name, username')->fetchAll();
+            foreach ($rows as &$r) {
+                $r['id'] = (int)$r['id'];
+                $r['current'] = $r['id'] === $cur;
+                $r['origin'] = $r['id'] === $origId;
+                $r['text'] = ($r['name'] !== '' ? $r['name'] : $r['username']) . ' (' . $r['username'] . ')';
+            }
+            unset($r);
+            json_out(['ok' => true, 'data' => $rows, 'origin_id' => $origId, 'current_id' => $cur]);
 
         case 'impersonate':
-            $admin = need_admin();
-            if (sess('impersonator')) json_err('Najprv sa vráť na pôvodný účet.');
-            $target = q('SELECT id FROM ' . t('users') . ' WHERE id=? AND active=1', [(int)inp('user_id')])->fetchColumn();
-            if (!$target || (int)$target === (int)$admin['id']) json_err('Neplatný používateľ.');
+            $origId = switch_origin_admin();
+            $targetId = (int)inp('user_id');
+            if ($targetId === (int)current_user()['id']) json_out(['ok' => true]);
+            if ($targetId === $origId) {
+                // návrat na vlastný účet
+                session_regenerate_id(true);
+                sess_set('impersonator', null);
+                sess_set('uid', $origId);
+                json_out(['ok' => true]);
+            }
+            $target = q('SELECT id FROM ' . t('users') . ' WHERE id=? AND active=1', [$targetId])->fetchColumn();
+            if (!$target) json_err('Neplatný používateľ.');
             session_regenerate_id(true);
-            sess_set('impersonator', (int)$admin['id']);
+            sess_set('impersonator', $origId);
             sess_set('uid', (int)$target);
-            error_log('[firesport_v3] admin ' . $admin['id'] . ' prepnutý na používateľa ' . $target);
+            error_log('[firesport_v3] admin ' . $origId . ' prepnutý na používateľa ' . $target);
             json_out(['ok' => true]);
 
         case 'impersonate_stop':

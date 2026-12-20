@@ -1,4 +1,14 @@
 <?php
+/** Kruhový avatar s iniciálou a farbou podľa ID (ako na sociálnych sieťach) */
+function avatar_html(array $user, string $size = ''): string
+{
+    $name = trim((string)($user['name'] ?? '')) ?: (string)($user['username'] ?? '?');
+    $parts = preg_split('/\s+/u', $name);
+    $ini = mb_strtoupper(mb_substr($parts[0], 0, 1) . (count($parts) > 1 ? mb_substr(end($parts), 0, 1) : ''));
+    $hue = ((int)($user['id'] ?? 0) * 47) % 360;
+    return '<span class="avatar' . ($size ? ' avatar-' . h($size) : '') . '" style="--av-h:' . $hue . '">' . h($ini) . '</span>';
+}
+
 function page_header(string $title, string $active = '', array $opts = []): void
 {
     $u = current_user();
@@ -6,6 +16,10 @@ function page_header(string $title, string $active = '', array $opts = []): void
     $csrf = $u ? csrf_token() : '';
     $bare = !empty($opts['bare']);
     $GLOBALS['__fs_bare'] = $bare;
+    $origin = null;
+    $impId = (int)sess('impersonator');
+    if ($u && $impId) $origin = q('SELECT id, username, name, role FROM ' . t('users') . ' WHERE id=? AND active=1 AND role="admin"', [$impId])->fetch() ?: null;
+    $canSwitch = $u && ($u['role'] === 'admin' || $origin);
     $nav = function (string $key, string $href, string $icon, string $label) use ($active) {
         $cls = $active === $key ? ' active' : '';
         return '<li class="nav-item"><a class="nav-link' . $cls . '" href="' . h($href) . '"><i class="bi bi-' . h($icon) . '"></i> ' . h($label) . '</a></li>';
@@ -69,14 +83,26 @@ function page_header(string $title, string $active = '', array $opts = []): void
         <?php if ($u): ?>
           <li class="nav-item dropdown">
             <a class="nav-link dropdown-toggle d-flex align-items-center gap-2" href="#" data-bs-toggle="dropdown">
-              <span class="avatar"><?= h(mb_strtoupper(mb_substr($u['name'] ?: $u['username'], 0, 1))) ?></span>
+              <?= avatar_html($u, 'nav') ?>
               <span><?= h($u['name'] ?: $u['username']) ?></span>
             </a>
-            <ul class="dropdown-menu dropdown-menu-end shadow border-0">
-              <li><span class="dropdown-item-text small text-muted"><?= $u['role'] === 'admin' ? 'Administrátor' : 'Používateľ' ?></span></li>
-              <li><a class="dropdown-item" href="profile.php"><i class="bi bi-fingerprint me-2 text-fs"></i>Profil a odtlačok prsta</a></li>
-              <?php if ($u['role'] === 'admin' && !sess('impersonator')): ?><li><a class="dropdown-item" href="#" id="btnImpersonate"><i class="bi bi-people me-2 text-fs"></i>Prepnúť používateľa</a></li><?php endif; ?>
-              <?php if (sess('impersonator')): ?><li><a class="dropdown-item" href="#" id="btnImpStop2"><i class="bi bi-arrow-return-left me-2 text-fs"></i>Vrátiť sa na pôvodný účet</a></li><?php endif; ?>
+            <ul class="dropdown-menu dropdown-menu-end shadow border-0 acct-menu">
+              <li class="acct-head">
+                <a href="profile.php" class="d-flex align-items-center gap-3 text-decoration-none text-reset">
+                  <?= avatar_html($u, 'lg') ?>
+                  <span class="lh-sm"><b class="d-block"><?= h($u['name'] ?: $u['username']) ?></b><small class="text-muted">@<?= h($u['username']) ?> · <?= $u['role'] === 'admin' ? 'administrátor' : 'používateľ' ?></small></span>
+                </a>
+              </li>
+              <li><a class="dropdown-item" href="profile.php"><i class="bi bi-person-circle me-2 text-fs"></i>Profil a odtlačok prsta</a></li>
+              <?php if ($canSwitch): ?>
+              <li><hr class="dropdown-divider"></li>
+              <li><h6 class="dropdown-header">Prepnúť účet</h6></li>
+              <?php if ($origin): ?>
+              <li><a class="dropdown-item acct-item" href="#" data-impersonate="<?= (int)$origin['id'] ?>"><?= avatar_html($origin) ?><span class="lh-sm"><b class="d-block"><?= h($origin['name'] ?: $origin['username']) ?></b><small class="text-muted">tvoj účet · vrátiť sa</small></span><i class="bi bi-arrow-return-left ms-auto text-fs"></i></a></li>
+              <?php endif; ?>
+              <li id="acctRecent"></li>
+              <li><a class="dropdown-item" href="#" id="btnImpersonate"><span class="acct-plus"><i class="bi bi-people"></i></span>Všetky účty…</a></li>
+              <?php endif; ?>
               <li><hr class="dropdown-divider"></li>
               <li><a class="dropdown-item" href="#" id="btnLogout"><i class="bi bi-box-arrow-right me-2"></i>Odhlásiť</a></li>
             </ul>
@@ -92,9 +118,9 @@ function page_header(string $title, string $active = '', array $opts = []): void
 <?php if (!$bare && sess('impersonator')): ?>
 <div class="impersonate-bar no-print">
   <div class="container-xl d-flex flex-wrap align-items-center gap-2 small">
-    <i class="bi bi-person-bounding-box"></i>
-    <span class="flex-grow-1">Si prepnutý ako <b><?= h($u['name'] ?: $u['username']) ?></b> (<?= h($u['username']) ?>). Vidíš a upravuješ všetko ako tento používateľ.</span>
-    <button type="button" class="btn btn-sm btn-dark" id="btnImpStop"><i class="bi bi-arrow-return-left"></i> Vrátiť sa späť</button>
+    <?= avatar_html($u) ?>
+    <span class="flex-grow-1">Používaš účet <b><?= h($u['name'] ?: $u['username']) ?></b> <span class="opacity-75">@<?= h($u['username']) ?></span> – vidíš a upravuješ všetko ako tento používateľ.</span>
+    <button type="button" class="btn btn-sm btn-dark d-inline-flex align-items-center gap-2" id="btnImpStop"><?= $origin ? avatar_html($origin, 'xs') : '' ?> Späť na <?= h($origin ? ($origin['name'] ?: $origin['username']) : 'môj účet') ?></button>
   </div>
 </div>
 <?php endif; ?>
