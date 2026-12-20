@@ -147,3 +147,6 @@ tr.sortable-ghost > * { background: #e0ecff !important; }
 tr.dt-filters th { padding: .35rem .25rem !important; background: #fff !important; text-transform: none !important; letter-spacing: 0 !important; }
 tr.dt-filters .form-control, tr.dt-filters .form-select { min-width: 70px; font-size: .8rem; }
 tr.dt-filters .form-select { padding-right: 1.5rem; padding-left: .45rem; background-position: right .35rem center; background-size: 12px 10px; min-width: 4.2rem; }
+/* PWA */
+.pwa-update { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 2000; background: #1f2937; color: #fff; border-radius: 12px; padding: .55rem .6rem .55rem 1rem; display: flex; align-items: center; gap: .7rem; font-size: .9rem; max-width: calc(100% - 2rem); }
+.pwa-standalone .fs-navbar { padding-top: env(safe-area-inset-top); }

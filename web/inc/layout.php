@@ -21,7 +21,14 @@ function page_header(string $title, string $active = '', array $opts = []): void
 <meta name="theme-color" content="#991b1b">
 <title><?= h($title) ?> · Firesport</title>
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="manifest" href="manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Firesport">
+<meta name="application-name" content="Firesport">
 <link href="assets/vendor/bootstrap.min.css" rel="stylesheet">
 <link href="assets/vendor/bootstrap-icons.min.css" rel="stylesheet">
 <link href="assets/vendor/dataTables.bootstrap5.min.css" rel="stylesheet">
@@ -58,6 +65,7 @@ function page_header(string $title, string $active = '', array $opts = []): void
         <?php endif; ?>
       </ul>
       <ul class="navbar-nav align-items-lg-center">
+        <li class="nav-item d-none" id="pwaInstallItem"><a class="nav-link" href="#" id="btnInstall" title="Nainštalovať ako aplikáciu"><i class="bi bi-download"></i> <span>Inštalovať</span></a></li>
         <?php if ($u): ?>
           <li class="nav-item dropdown">
             <a class="nav-link dropdown-toggle d-flex align-items-center gap-2" href="#" data-bs-toggle="dropdown">

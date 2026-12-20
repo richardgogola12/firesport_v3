@@ -502,6 +502,57 @@
     $('#cookieOk').on('click', () => { localStorage.setItem('fs3_cookies_ok', '1'); $('#cookieBar').addClass('d-none'); });
   });
 
+
+  /* ---------- PWA: service worker, inštalácia, aktualizácia ---------- */
+  (function () {
+    const standalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    let deferred = null;
+    const showInstall = (on) => document.getElementById('pwaInstallItem')?.classList.toggle('d-none', !on);
+
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      window.addEventListener('load', async () => {
+        try {
+          const reg = await navigator.serviceWorker.register('sw.php', { scope: './' });
+          const offerUpdate = (w) => {
+            if (!w || !navigator.serviceWorker.controller || document.getElementById('pwaUpdate')) return;
+            const bar = document.createElement('div');
+            bar.id = 'pwaUpdate'; bar.className = 'pwa-update shadow';
+            bar.innerHTML = '<i class="bi bi-arrow-repeat"></i><span>Je dostupná nová verzia aplikácie.</span><button type="button" class="btn btn-sm btn-light fw-semibold">Obnoviť</button>';
+            bar.querySelector('button').addEventListener('click', () => { w.postMessage('skipWaiting'); });
+            document.body.appendChild(bar);
+          };
+          if (reg.waiting) offerUpdate(reg.waiting);
+          reg.addEventListener('updatefound', () => {
+            const w = reg.installing;
+            w && w.addEventListener('statechange', () => { if (w.state === 'installed') offerUpdate(w); });
+          });
+          let reloading = false;
+          navigator.serviceWorker.addEventListener('controllerchange', () => { if (document.getElementById('pwaUpdate') && !reloading) { reloading = true; location.reload(); } });
+        } catch (e) { console.warn('SW', e); }
+      });
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; showInstall(true); });
+    window.addEventListener('appinstalled', () => { deferred = null; showInstall(false); FS.toast('Aplikácia bola nainštalovaná'); });
+    if (isIos && !standalone()) showInstall(true);
+
+    $(document).on('click', '#btnInstall', async (e) => {
+      e.preventDefault();
+      if (deferred) {
+        deferred.prompt();
+        const r = await deferred.userChoice.catch(() => null);
+        deferred = null;
+        if (r && r.outcome === 'accepted') showInstall(false);
+        return;
+      }
+      FS.confirm(isIos
+        ? 'Na iPhone/iPad otvor stránku v Safari, ťukni na tlačidlo Zdieľať (štvorec so šípkou) a vyber „Pridať na plochu“.'
+        : 'V menu prehliadača vyber „Inštalovať aplikáciu“ alebo „Pridať na plochu“.');
+    });
+    if (standalone()) document.documentElement.classList.add('pwa-standalone');
+  })();
+
   /* ---------- prepnutie používateľa (admin) ---------- */
   $(document).on('click', '#btnImpStop, #btnImpStop2', async (e) => {
     e.preventDefault();

@@ -55,4 +55,7 @@ Stiahne vetvu `main` z GitHubu, prepíše súbory (okrem `config.local.php` a `v
 | `overlay.php?id=` | stream overlay pre OBS (priehľadný), parametre `pos=top`, `scale=120`, `chroma=1`, `show=base,last,next` |
 | `admin.php?e=` | číselníky (len admin), import XLS/XLSX |
 | `cookies.php` | informácie o cookies |
+
+## PWA
+Web sa dá nainštalovať ako aplikácia (Android/Chrome: tlačidlo „Inštalovať“ v menu, iPhone: Safari → Zdieľať → Pridať na plochu). `manifest.json` + service worker `sw.php` (cache statických súborov podľa verzie, stránky a API vždy zo siete, bez pripojenia sa zobrazí `offline.html`). Po aktualizácii webu aplikácia ponúkne „Obnoviť“. PWA vyžaduje HTTPS.
 | `profile.php` | odtlačok prsta (WebAuthn), zmena hesla |
