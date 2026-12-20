@@ -86,9 +86,11 @@ function entities(): array
             },
         ],
         'league_points' => [
-            'title' => 'Ligové bodovanie', 'icon' => 'list-ol', 'access' => 'admin', 'order' => 'season_id DESC, place',
+            'title' => 'Ligové bodovanie', 'icon' => 'list-ol', 'access' => 'admin', 'order' => 'season_id DESC, sex_type_id, categ_type_id, place',
             'fields' => [
                 'season_id' => ['label' => 'Ročník', 'type' => 'select', 'ref' => 'SELECT ls.id, CONCAT(l.name, " ", ls.year, IF(ls.name<>"", CONCAT(" – ", ls.name), "")) AS text FROM ' . t('league_seasons') . ' ls LEFT JOIN ' . t('leagues') . ' l ON l.id=ls.league_id ORDER BY ls.year DESC', 'required' => true],
+                'sex_type_id' => ['label' => 'Pohlavie', 'type' => 'select', 'ref' => 'SELECT 0 AS id, "všetky" AS text UNION ALL SELECT id, name FROM ' . t('sex_types'), 'required' => true, 'default' => 0],
+                'categ_type_id' => ['label' => 'Kategória', 'type' => 'select', 'ref' => 'SELECT 0 AS id, "všetky" AS text UNION ALL SELECT id, name FROM ' . t('categ_types'), 'required' => true, 'default' => 0],
                 'place' => ['label' => 'Miesto', 'type' => 'int', 'required' => true],
                 'points' => ['label' => 'Body', 'type' => 'number', 'required' => true],
             ],

@@ -123,14 +123,25 @@ function assign_places(array &$list, string $field): void
     }
 }
 
+/** Bodovacie kľúče ročníka podľa kategórie: ['pohlavie-kategória' => [miesto => body]], 0 = všetky */
 function season_points_map(?int $seasonId): array
 {
     if (!$seasonId) return [];
     $m = [];
-    foreach (q('SELECT place, points FROM ' . t('league_points') . ' WHERE season_id=?', [$seasonId])->fetchAll() as $r) {
-        $m[(int)$r['place']] = (float)$r['points'];
+    foreach (q('SELECT sex_type_id, categ_type_id, place, points FROM ' . t('league_points') . ' WHERE season_id=?', [$seasonId])->fetchAll() as $r) {
+        $m[(int)$r['sex_type_id'] . '-' . (int)$r['categ_type_id']][(int)$r['place']] = (float)$r['points'];
     }
     return $m;
+}
+
+/** Bodovací kľúč pre konkrétnu kategóriu – najkonkrétnejší definovaný (pohlavie+kategória, potom iba pohlavie, iba kategória, všetky) */
+function points_key_for(array $map, $sexId, $categId): array
+{
+    $s = (int)$sexId; $c = (int)$categId;
+    foreach (["$s-$c", "$s-0", "0-$c", '0-0'] as $k) {
+        if (isset($map[$k])) return $map[$k];
+    }
+    return [];
 }
 
 /**
@@ -175,12 +186,13 @@ function event_results(int $eventId): array
         $lp = array_values($league);
         $idxs = array_keys($league);
         assign_places($lp, 'league_place');
+        $gPoints = points_key_for($pointsMap, $g['sex_type_id'], $g['categ_type_id']);
         foreach ($g['rows'] as &$r) { $r['league_place'] = null; $r['league_points'] = null; }
         unset($r);
         foreach ($lp as $n => $r) {
             $orig = $idxs[$n];
             $g['rows'][$orig]['league_place'] = $r['league_place'];
-            $g['rows'][$orig]['league_points'] = $r['league_place'] !== null ? ($pointsMap[$r['league_place']] ?? 0.0) : null;
+            $g['rows'][$orig]['league_points'] = $r['league_place'] !== null ? ($gPoints[$r['league_place']] ?? 0.0) : null;
         }
     }
     unset($g);

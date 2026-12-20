@@ -178,6 +178,11 @@ function schema_migrations(): array
         4 => [
             "ALTER TABLE " . t('attempts') . " ADD COLUMN is_paid TINYINT(1) NOT NULL DEFAULT 0 AFTER is_competitive",
         ],
+        // 5: ligové bodovanie podľa kategórie (pohlavie + kategória), 0 = platí pre všetky
+        5 => [
+            "ALTER TABLE " . t('league_points') . " ADD COLUMN sex_type_id INT UNSIGNED NOT NULL DEFAULT 0 AFTER season_id, ADD COLUMN categ_type_id INT UNSIGNED NOT NULL DEFAULT 0 AFTER sex_type_id",
+            "ALTER TABLE " . t('league_points') . " DROP INDEX uq_sp, ADD UNIQUE KEY uq_scp (season_id, sex_type_id, categ_type_id, place)",
+        ],
     ];
 }
 
