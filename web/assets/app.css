@@ -391,12 +391,19 @@ body.dt-resizing, body.dt-resizing * { cursor: col-resize !important; user-selec
 @media (max-width: 575.98px) { .hero-pick { flex-basis: 100%; max-width: none; } }
 
 /* ---------- Timeline udalostí (úvod) ---------- */
-.tl-years { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .25rem; scrollbar-width: thin; }
-.tl-year { flex: 0 0 auto; display: inline-flex; align-items: center; gap: .45rem; padding: .45rem .9rem; border-radius: 999px; background: #fff; border: 1px solid rgba(15,23,42,.08); color: inherit; text-decoration: none; font-weight: 700; box-shadow: 0 2px 6px rgba(15,23,42,.04); }
-.tl-year span { font-size: .72rem; font-weight: 700; padding: .05rem .45rem; border-radius: 999px; background: var(--fs-soft); color: var(--fs); }
-.tl-year:hover { border-color: var(--fs); color: var(--fs); }
-.tl-year.active { background: var(--fs); border-color: var(--fs); color: #fff; }
-.tl-year.active span { background: rgba(255,255,255,.22); color: #fff; }
+.tl-yearbar { position: relative; display: flex; align-items: center; gap: .25rem; padding: .35rem; background: #fff; border-radius: 18px; border: 1px solid rgba(15,23,42,.06); box-shadow: 0 6px 20px rgba(15,23,42,.06); }
+.tl-years { flex: 1 1 auto; display: flex; gap: .3rem; overflow-x: auto; scroll-behavior: smooth; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%); padding: 0 .5rem; }
+.tl-years::-webkit-scrollbar { display: none; }
+.tl-year { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; min-width: 84px; padding: .45rem .8rem .4rem; border-radius: 13px; color: inherit; text-decoration: none; line-height: 1.1; transition: background .15s, color .15s; }
+.tl-year .ty-y { font-size: 1.15rem; font-weight: 800; letter-spacing: -.01em; }
+.tl-year .ty-n { font-size: .68rem; font-weight: 600; color: var(--bs-secondary-color); margin-top: .15rem; white-space: nowrap; }
+.tl-year:hover { background: var(--fs-soft); color: var(--fs); }
+.tl-year.active { background: linear-gradient(135deg, var(--fs), var(--fs-dark)); color: #fff; box-shadow: 0 3px 8px rgba(200,30,30,.25); }
+.tl-year.active .ty-n { color: rgba(255,255,255,.8); }
+.tl-ynav { flex: 0 0 36px; height: 36px; border: 0; border-radius: 50%; background: #f1f5f9; color: #475569; display: inline-flex; align-items: center; justify-content: center; opacity: .35; pointer-events: none; transition: opacity .15s, background .15s; }
+.tl-yearbar.can-l .tl-ynav[data-dir="-1"], .tl-yearbar.can-r .tl-ynav[data-dir="1"] { opacity: 1; pointer-events: auto; }
+.tl-ynav:hover { background: var(--fs-soft); color: var(--fs); }
+@media (max-width: 575.98px) { .tl-year { min-width: 70px; padding: .4rem .55rem; } .tl-ynav { flex-basis: 30px; height: 30px; } }
 .tl-wrap { max-width: 920px; margin: 0 auto; }
 .timeline { position: relative; padding-left: 28px; }
 .timeline::before { content: ""; position: absolute; left: 9px; top: 6px; bottom: 6px; width: 2px; border-radius: 2px; background: linear-gradient(var(--fs), rgba(220,38,38,.15)); }
@@ -439,4 +446,4 @@ body.dt-resizing, body.dt-resizing * { cursor: col-resize !important; user-selec
   .tl-actions { flex-basis: 100%; }
   .tl-actions .btn { flex: 1 1 0; }
 }
-[data-bs-theme="dark"] .tl-card, [data-bs-theme="dark"] .tl-year { background: var(--bs-body-bg); }
+[data-bs-theme="dark"] .tl-card, [data-bs-theme="dark"] .tl-yearbar { background: var(--bs-body-bg); }

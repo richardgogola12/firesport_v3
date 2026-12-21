@@ -46,11 +46,17 @@ else:
 <?php page_hero('Udalosti a výsledky', 'Súťaže, výsledkové listiny a live tabuľky požiarneho útoku', 'fire', 'Hasičský šport', ($u ? '<a class="btn btn-outline-dark" href="index.php"><i class="bi bi-pencil-square"></i> Správa udalostí</a>' : '') . '<a class="btn btn-outline-dark" href="league.php"><i class="bi bi-trophy"></i> Liga</a>'); ?>
 <div class="tl-wrap">
 <?php if ($years): ?>
-<nav class="tl-years mb-3" aria-label="Roky">
-  <?php foreach ($years as $yy): ?>
-    <a class="tl-year <?= $yy === $y ? 'active' : '' ?>" href="?<?= $u ? 'view=timeline&amp;' : '' ?>y=<?= $yy ?>"><?= $yy ?><span><?= $yearCnt[$yy] ?? 0 ?></span></a>
+<div class="tl-yearbar mb-4" id="tlYears">
+  <button type="button" class="tl-ynav" data-dir="-1" aria-label="Novšie roky"><i class="bi bi-chevron-left"></i></button>
+  <nav class="tl-years" aria-label="Roky">
+  <?php foreach ($years as $yy): $n = $yearCnt[$yy] ?? 0; ?>
+    <a class="tl-year <?= $yy === $y ? 'active' : '' ?>" href="?<?= $u ? 'view=timeline&amp;' : '' ?>y=<?= $yy ?>"<?= $yy === $y ? ' aria-current="page"' : '' ?>>
+      <span class="ty-y"><?= $yy ?></span><span class="ty-n"><?= $n ?> <?= $n === 1 ? 'udalosť' : ($n > 1 && $n < 5 ? 'udalosti' : 'udalostí') ?></span>
+    </a>
   <?php endforeach; ?>
-</nav>
+  </nav>
+  <button type="button" class="tl-ynav" data-dir="1" aria-label="Staršie roky"><i class="bi bi-chevron-right"></i></button>
+</div>
 <?php endif; ?>
 <?php if (!$events): ?><div class="empty-state"><i class="bi bi-calendar-x"></i>Zatiaľ žiadne udalosti.</div><?php endif; ?>
 <div class="timeline">
@@ -87,5 +93,18 @@ else:
 </div>
 </div>
 <?php
-    page_footer();
+    page_footer([], <<<'JS'
+(() => {
+  const bar = document.getElementById('tlYears'); if (!bar) return;
+  const list = bar.querySelector('.tl-years');
+  const act = list.querySelector('.active');
+  if (act) list.scrollLeft = act.offsetLeft - (list.clientWidth - act.offsetWidth) / 2;
+  const upd = () => {
+    bar.classList.toggle('can-l', list.scrollLeft > 2);
+    bar.classList.toggle('can-r', list.scrollLeft + list.clientWidth < list.scrollWidth - 2);
+  };
+  bar.querySelectorAll('.tl-ynav').forEach(b => b.addEventListener('click', () => list.scrollBy({ left: +b.dataset.dir * list.clientWidth * 0.7, behavior: 'smooth' })));
+  list.addEventListener('scroll', upd, { passive: true }); window.addEventListener('resize', upd); upd();
+})();
+JS);
 endif;
