@@ -40,12 +40,12 @@ page_header($ev['name1'], 'events');
       </div>
       <div class="col-lg-5">
         <form id="baseForm" class="row g-2 align-items-end">
-          <div id="baseTimes" class="col-auto d-flex gap-2"></div>
-          <div class="col"><label class="form-label small mb-0">Verdikt</label><select class="form-select" id="baseFlag"></select></div>
-          <div class="col-auto"><button class="btn btn-fs" type="submit" id="baseSave" disabled><i class="bi bi-check2"></i> Zapísať</button></div>
+          <div id="baseTimes" class="col-12 col-sm-auto d-flex gap-2 base-times"></div>
+          <div class="col-12 col-sm"><label class="form-label small mb-0">Verdikt</label><select class="form-select" id="baseFlag"></select></div>
+          <div class="col-12 col-sm-auto"><button class="btn btn-fs w-100" type="submit" id="baseSave" disabled><i class="bi bi-check2"></i> Zapísať</button></div>
         </form>
       </div>
-      <div class="col-lg-3 text-lg-end">
+      <div class="col-lg-3 text-lg-end next-box">
         <div class="small text-muted">Nasleduje: <b id="nextName">—</b></div>
         <button class="btn btn-warning btn-sm mt-1" id="btnNext"><i class="bi bi-skip-forward-fill"></i> Ďalší na základňu</button>
       </div>
@@ -53,21 +53,23 @@ page_header($ev['name1'], 'events');
   </div>
 </div>
 
-<div class="d-flex flex-wrap gap-2 mb-2">
+<div class="d-flex flex-wrap gap-2 mb-2 att-actions">
   <button class="btn btn-fs" id="btnAdd"><i class="bi bi-plus-lg"></i> Pridať pokus</button>
-  <button class="btn btn-outline-secondary" id="btnBulk"><i class="bi bi-people"></i> Hromadne pridať družstvá</button>
-  <div class="ms-auto small text-muted align-self-center"><i class="bi bi-grip-vertical"></i> poradie zmeníš potiahnutím · dvojklik na riadok alebo ceruzka = úprava</div>
+  <button class="btn btn-outline-secondary" id="btnBulk"><i class="bi bi-people"></i> <span class="d-none d-sm-inline">Hromadne pridať družstvá</span><span class="d-sm-none">Hromadne</span></button>
+  <div class="ms-auto small text-muted align-self-center d-none d-md-block"><i class="bi bi-grip-vertical"></i> poradie zmeníš potiahnutím · dvojklik na riadok alebo ceruzka = úprava</div>
 </div>
 <div class="card fs-card"><div class="card-body p-2 p-md-3">
   <table id="att" class="table table-sm table-hover align-middle w-100">
     <thead><tr id="attHead"></tr></thead>
     <tbody></tbody>
   </table>
+  <div id="attCards" class="att-cards d-md-none"></div>
+  <div class="small text-muted mt-2 d-md-none"><i class="bi bi-grip-vertical"></i> poradie zmeníš potiahnutím za úchyt · ťuknutím na kartu ju upravíš</div>
 </div></div>
 
 <!-- Modal: pokus -->
 <div class="modal fade" id="mAttempt" tabindex="-1">
-  <div class="modal-dialog"><form class="modal-content" id="fAttempt">
+  <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down"><form class="modal-content" id="fAttempt">
     <div class="modal-header"><h5 class="modal-title">Pokus</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
     <div class="modal-body">
       <div class="row g-2">
@@ -90,7 +92,7 @@ page_header($ev['name1'], 'events');
 
 <!-- Modal: hromadné pridanie -->
 <div class="modal fade" id="mBulk" tabindex="-1">
-  <div class="modal-dialog"><form class="modal-content" id="fBulk">
+  <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down"><form class="modal-content" id="fBulk">
     <div class="modal-header"><h5 class="modal-title">Hromadne pridať družstvá</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
     <div class="modal-body">
       <label class="form-label">Družstvá (v poradí výberu)</label>

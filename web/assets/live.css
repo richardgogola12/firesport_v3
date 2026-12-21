@@ -73,3 +73,10 @@ body.bare:has(.lv.mobile) { overflow: auto; }
 
 .form-range::-webkit-slider-thumb { background: #c81e1e; }
 .form-range::-moz-range-thumb { background: #c81e1e; }
+@media (max-width: 767.98px) {
+  .lv-tools { top: auto; bottom: 6.5rem; right: .5rem; flex-direction: column; opacity: .55; }
+  .lv-tools:hover, .lv-tools:focus-within { opacity: 1; }
+  .lv-tools .btn { width: 40px; height: 40px; padding: 0; border-radius: 50%; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+  .lv.mobile .lv-clock { margin-left: auto; }
+  .lv.mobile .lv-grid { padding-bottom: 1rem; }
+}

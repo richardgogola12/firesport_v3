@@ -283,7 +283,7 @@
     });
 
     // modal
-    const $modal = $(`<div class="modal fade" tabindex="-1"><div class="modal-dialog modal-dialog-scrollable"><form class="modal-content" novalidate>
+    const $modal = $(`<div class="modal fade" tabindex="-1"><div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down"><form class="modal-content" novalidate>
       <div class="modal-header"><h5 class="modal-title"></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body"></div>
       <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Zrušiť</button><button type="submit" class="btn btn-fs">Uložiť</button></div>
@@ -360,7 +360,7 @@
   const pad = (n) => String(n).padStart(2, '0');
   FS.importDialog = function (def, onDone) {
     const fields = def.fields.filter(f => !f.readonly || f.name === 'id');
-    const $m = $(`<div class="modal fade" tabindex="-1"><div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content">
+    const $m = $(`<div class="modal fade" tabindex="-1"><div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-md-down"><div class="modal-content">
       <div class="modal-header"><h5 class="modal-title"><i class="bi bi-file-earmark-arrow-up text-fs me-2"></i>Import – ${FS.esc(def.title)}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body">
         <div class="alert alert-light border small mb-3"><i class="bi bi-info-circle me-1"></i>

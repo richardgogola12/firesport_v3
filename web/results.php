@@ -18,22 +18,23 @@ function res_table(array $rows, array $tts, bool $hasLeague, bool $nonComp = fal
         <th class="text-center"><?= $nonComp ? '#' : 'Miesto' ?></th>
         <th>Družstvo</th>
         <?php if ($nonComp): ?><th>Kat.</th><?php endif; ?>
-        <?php foreach ($tts as $tt): ?><th class="text-end"><?= h($tt['code']) ?></th><?php endforeach; ?>
-        <th class="text-end">Výsledný čas</th>
-        <th class="text-center">Verdikt</th>
-        <?php if ($hasLeague && !$nonComp): ?><th class="text-center">Liga</th><th class="text-center">Lig. body</th><?php endif; ?>
+        <?php foreach ($tts as $tt): ?><th class="text-end d-none d-sm-table-cell"><?= h($tt['code']) ?></th><?php endforeach; ?>
+        <th class="text-end"><span class="d-none d-sm-inline">Výsledný čas</span><span class="d-sm-none">Čas</span></th>
+        <th class="text-center"><span class="d-none d-sm-inline">Verdikt</span></th>
+        <?php if ($hasLeague && !$nonComp): ?><th class="text-center d-none d-sm-table-cell">Liga</th><th class="text-center"><span class="d-none d-sm-inline">Lig. body</span><span class="d-sm-none">Body</span></th><?php endif; ?>
       </tr></thead>
       <tbody>
       <?php foreach ($rows as $r): ?>
         <tr>
           <td class="text-center"><?= $nonComp ? (int)$r['start_no'] : ($r['place'] ? '<span class="place-badge place-' . (int)$r['place'] . '">' . (int)$r['place'] . '</span>' : '') ?></td>
-          <td class="fw-semibold"><?= h($r['team_display']) ?><?php if ($r['note']): ?> <small class="text-muted">(<?= h($r['note']) ?>)</small><?php endif; ?></td>
+          <td class="fw-semibold"><?= h($r['team_display']) ?><?php if ($r['note']): ?> <small class="text-muted">(<?= h($r['note']) ?>)</small><?php endif; ?>
+            <div class="d-sm-none small text-muted fw-normal tabular"><?= h(implode(' · ', array_map(fn($tt) => $tt['code'] . ' ' . fmt_time($r['times'][$tt['id']] ?? null), $tts))) ?></div></td>
           <?php if ($nonComp): ?><td><?= h(($r['sex_code'] ?? '') . ' ' . ($r['categ_code'] ?? '')) ?></td><?php endif; ?>
-          <?php foreach ($tts as $tt): ?><td class="text-end time-cell"><?= h(fmt_time($r['times'][$tt['id']] ?? null)) ?></td><?php endforeach; ?>
+          <?php foreach ($tts as $tt): ?><td class="text-end time-cell d-none d-sm-table-cell"><?= h(fmt_time($r['times'][$tt['id']] ?? null)) ?></td><?php endforeach; ?>
           <td class="text-end final-time"><?= $r['ranked'] ? h(fmt_time($r['final_time'])) : '' ?></td>
           <td class="text-center"><?php if ($r['flag_code']): ?><span class="badge text-bg-<?= h($r['flag_color']) ?>" title="<?= h($r['flag_name']) ?>"><?= h($r['flag_code']) ?></span><?php endif; ?></td>
           <?php if ($hasLeague && !$nonComp): ?>
-            <td class="text-center"><?= $r['is_league'] ? ($r['league_place'] ? (int)$r['league_place'] . '.' : '<i class="bi bi-trophy text-warning"></i>') : '' ?></td>
+            <td class="text-center d-none d-sm-table-cell"><?= $r['is_league'] ? ($r['league_place'] ? (int)$r['league_place'] . '.' : '<i class="bi bi-trophy text-warning"></i>') : '' ?></td>
             <td class="text-center"><?= $r['league_place'] ? '<span class="badge text-bg-warning fs-6">' . h(rtrim(rtrim(number_format((float)$r['league_points'], 2, ',', ''), '0'), ',')) . '</span>' : '' ?></td>
           <?php endif; ?>
         </tr>

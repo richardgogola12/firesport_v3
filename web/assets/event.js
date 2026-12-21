@@ -47,6 +47,31 @@ window.FSEvent = (function () {
       rowCallback: (tr, r) => { tr.dataset.id = r.id; tr.classList.toggle('on-base', String(r.id) === String(baseId)); tr.classList.toggle('opacity-50', !r.is_competitive); },
     });
 
+    // mobil: karty namiesto tabuľky
+    dt.on('draw', renderCards);
+    Sortable.create(document.getElementById('attCards'), {
+      handle: '.drag-handle', animation: 150, delay: 120, delayOnTouchOnly: true,
+      onEnd: async () => {
+        const ids = [...document.querySelectorAll('#attCards .att-card')].map(c => c.dataset.id).filter(Boolean);
+        try { await FS.api('attempts_reorder', { event_id: EV.id, ids }); FS.toast('Poradie uložené'); } catch (e) { FS.err(e); }
+        dt.ajax.reload(null, false);
+      }
+    });
+    $('#attCards').on('click', '.att-card', function (e) {
+      const r = rows.find(x => String(x.id) === this.dataset.id); if (!r) return;
+      const $btn = $(e.target).closest('[data-act]');
+      if ($(e.target).closest('.drag-handle').length) return;
+      if ($btn.length) { $('#att').trigger('cardAct', [$btn.data('act'), r]); return; }
+      openAttempt(r);
+    });
+    $('#att').on('cardAct', async (e, act, r) => {
+      if (act === 'base') await setBase(String(r.id) === String(baseId) ? null : r.id);
+      if (act === 'del') {
+        if (!await FS.confirm('Zmazať pokus družstva ' + r.team_display + '?')) return;
+        try { await FS.api('attempt_delete', { id: r.id }); FS.toast('Zmazané'); dt.ajax.reload(null, false); } catch (er) { FS.err(er); }
+      }
+    });
+
     // drag & drop poradia
     Sortable.create(document.querySelector('#att tbody'), {
       handle: '.drag-handle', animation: 150,
@@ -72,6 +97,38 @@ window.FSEvent = (function () {
         try { await FS.api('attempt_delete', { id: r.id }); FS.toast('Zmazané'); dt.ajax.reload(null, false); } catch (e) { FS.err(e); }
       }
     });
+  }
+
+  function renderCards() {
+    const box = document.getElementById('attCards');
+    if (!box || !dt) return;
+    const list = dt.rows({ search: 'applied' }).data().toArray();
+    if (!list.length) { box.innerHTML = '<div class="text-center text-muted py-4">Žiadne pokusy</div>'; return; }
+    box.innerHTML = list.map(r => {
+      const onBase = String(r.id) === String(baseId);
+      const times = L.time_types.map(tt => `<span><small>${FS.esc(tt.code)}</small> ${FS.fmtTime(r['time_' + tt.id]) || '–'}</span>`).join('');
+      const tags = [r.sex_code, r.categ_code].filter(Boolean).map(x => `<span class="badge text-bg-light border">${FS.esc(x)}</span>`).join(' ')
+        + (r.is_league && EV.league ? ' <i class="bi bi-trophy-fill text-warning" title="ligový"></i>' : '')
+        + (!r.is_competitive ? ' <span class="badge text-bg-secondary">mimo súťaž</span>' : '')
+        + (Number(r.is_paid) ? ' <i class="bi bi-cash-coin text-success" title="štartovné zaplatené"></i>' : ' <i class="bi bi-cash text-danger opacity-50" title="štartovné nezaplatené"></i>');
+      return `<div class="att-card${onBase ? ' on-base' : ''}${r.is_competitive ? '' : ' opacity-50'}" data-id="${r.id}">
+        <div class="drag-handle" title="Potiahni pre zmenu poradia"><i class="bi bi-grip-vertical"></i><small>${FS.esc(r.start_no)}</small></div>
+        <div class="att-main">
+          <div class="att-team">${FS.esc(r.team_display)}${r.note ? ' <i class="bi bi-chat-left-text text-muted"></i>' : ''}</div>
+          <div class="att-tags">${tags}</div>
+          <div class="att-times">${times}</div>
+        </div>
+        <div class="att-res">
+          ${r.place ? `<span class="place-badge place-${r.place}">${r.place}</span>` : ''}
+          <div class="att-final">${r.is_valid ? FS.fmtTime(r.final_time) : ''} ${flagBadge(r)}</div>
+          ${EV.league && r.league_place ? `<span class="badge text-bg-warning">${Number(r.league_points)} b</span>` : ''}
+        </div>
+        <div class="att-btns">
+          <button class="btn btn-icon ${onBase ? 'btn-warning' : 'btn-light text-warning'}" data-act="base" title="Na základňu"><i class="bi bi-geo-fill"></i></button>
+          <button class="btn btn-icon btn-light text-danger" data-act="del" title="Zmazať"><i class="bi bi-trash"></i></button>
+        </div>
+      </div>`;
+    }).join('');
   }
 
   async function setBase(id) {

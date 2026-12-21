@@ -9,7 +9,7 @@ page_header('Profil', '');
       <h5><i class="bi bi-fingerprint text-fs"></i> Prihlásenie odtlačkom prsta</h5>
       <p class="text-muted small">Na tomto zariadení si zaregistruj odtlačok prsta (alebo Windows Hello / Face ID). Potom sa prihlásiš jedným dotykom.</p>
       <div id="waUnsupported" class="alert alert-warning small d-none">Tento prehliadač alebo pripojenie (vyžaduje HTTPS) nepodporuje prihlásenie odtlačkom.</div>
-      <div class="input-group mb-3" id="waReg">
+      <div class="input-group mb-3 input-group-stack-xs" id="waReg">
         <input class="form-control" id="waName" placeholder="Názov zariadenia (napr. Môj mobil)">
         <button class="btn btn-fs" id="btnWaReg"><i class="bi bi-plus-lg"></i> Pridať odtlačok</button>
       </div>
