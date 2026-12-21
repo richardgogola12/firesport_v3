@@ -1302,8 +1302,9 @@
   })();
 
   /* ---------- Viac účtov na zariadení (ako na sociálnych sieťach) ----------
-   * V zariadení sa pamätá iba zoznam účtov (meno, prihlasovacie meno) – žiadne heslá ani tokeny.
-   * Prepnutie na iný účet vždy vyžaduje prihlásenie heslom alebo odtlačkom prsta. */
+   * V localStorage je iba zoznam účtov (meno, prihlasovacie meno) – žiadne heslá ani tokeny.
+   * Zapamätaný účet má na serveri overovaný tajný token v HttpOnly cookie (JavaScript ho nevidí) → prepnutie jedným klikom.
+   * Účet bez platného tokenu (nezapamätaný, po zmene hesla, po 30 dňoch nečinnosti) pýta heslo alebo odtlačok. */
   const ACC_KEY = 'fs3_accounts';
   const avHue = (id) => (Number(id) * 47) % 360;
   const avIni = (u) => { const n = String(u.name || u.username || '?').trim().split(/\s+/); return ((n[0] || '?')[0] + (n.length > 1 ? n[n.length - 1][0] : '')).toUpperCase(); };
@@ -1330,8 +1331,25 @@
     // aktuálny účet daj na začiatok zoznamu, ale nemeň poradie ostatných
     const l = FS.accounts.list().filter(x => x.username !== me.username);
     localStorage.setItem(ACC_KEY, JSON.stringify([{ id: Number(me.id), name: me.name, username: me.username }, ...l].slice(0, 8)));
-    box.outerHTML = others.map(u => `<li><a class="dropdown-item acct-item" href="#" data-switch="${FS.esc(u.username)}">${avatar(u)}<span class="lh-sm"><b class="d-block">${FS.esc(u.name || u.username)}</b><small class="text-muted">@${FS.esc(u.username)}</small></span><i class="bi bi-lock ms-auto text-muted small" title="Vyžaduje prihlásenie"></i></a></li>`).join('');
+    box.outerHTML = others.map(u => `<li><a class="dropdown-item acct-item" href="#" data-switch="${FS.esc(u.username)}">${avatar(u)}<span class="lh-sm"><b class="d-block">${FS.esc(u.name || u.username)}</b><small class="text-muted">@${FS.esc(u.username)}</small></span><i class="bi bi-lock ms-auto text-muted small acct-lock" title="Vyžaduje heslo"></i></a></li>`).join('');
+    // účty s platným tokenom v tomto zariadení – zámok preč (prepnutie bez hesla)
+    if (others.length) FS.api('account_quick', {}, 'GET').then(r => {
+      (r.ids || []).forEach(id => { const u = others.find(x => Number(x.id) === Number(id)); if (u) $(`.acct-menu [data-switch="${CSS.escape(u.username)}"] .acct-lock`).removeClass('bi-lock').addClass('bi-lightning-charge text-warning').attr('title', 'Prepnutie bez hesla'); });
+    }).catch(() => { });
   })();
+
+  /* rýchle prepnutie: server overí token účtu z cookie; keď ho zariadenie nemá, vráti false a otvorí sa prihlásenie */
+  FS.quickSwitch = async function (u) {
+    if (!u || !u.id) return false;
+    try { const r = await FS.api('account_switch', { user_id: Number(u.id) }); FS.switchingTo(r.user); return true; } catch (e) { return false; }
+  };
+  FS.switchingTo = function (u) {
+    const ov = document.createElement('div'); ov.className = 'acct-switching';
+    ov.innerHTML = `<div class="text-center">${avatar(u, 'xl')}<div class="spinner-border text-light my-3"></div><div class="fs-5 fw-semibold">Prepínam na ${FS.esc(u.name || u.username)}…</div></div>`;
+    document.body.appendChild(ov);
+    FS.accounts.save(u);
+    setTimeout(() => { location.href = 'index.php'; }, 400);
+  };
 
   // okno prihlásenia do iného účtu
   FS.switchAccount = function (username) {
@@ -1343,13 +1361,14 @@
         <div class="text-center mb-3 acct-who"></div>
         <div class="mb-2 acct-user-field"><label class="form-label small text-muted mb-1">Prihlasovacie meno</label><input class="form-control form-control-lg" name="username" autocomplete="username" autocapitalize="none" required></div>
         <div class="mb-2"><label class="form-label small text-muted mb-1">Heslo</label><input class="form-control form-control-lg" type="password" name="password" autocomplete="current-password"></div>
+        <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="remember" id="acctRemember" checked><label class="form-check-label small" for="acctRemember">Zapamätať – nabudúce prepnúť bez hesla</label></div>
         <div class="acct-err text-danger small mb-2"></div>
         <button type="submit" class="btn btn-fs btn-lg w-100 fw-semibold">Prihlásiť sa</button>
         <div class="acct-or text-center text-muted small my-2">alebo</div>
         <button type="button" class="btn btn-outline-secondary btn-lg w-100 acct-wa"><i class="bi bi-fingerprint"></i> Odtlačkom prsta</button>
         ${known ? '<div class="text-center mt-3"><a href="#" class="small text-muted acct-forget">Odstrániť tento účet z tohto zariadenia</a></div>' : ''}
       </div>
-      <div class="modal-footer border-0 pt-0 small text-muted d-block text-center"><i class="bi bi-shield-lock me-1"></i>Z bezpečnostných dôvodov sa pri prepnutí vždy prihlasuješ.</div>
+      <div class="modal-footer border-0 pt-0 small text-muted d-block text-center"><i class="bi bi-shield-lock me-1"></i>Heslo overí server. Zapamätaný účet sa potom prepína jedným klikom na 30 dní.</div>
     </form></div></div>`).appendTo(document.body);
     if (known) {
       $m.find('.acct-who').html(`${avatar(known, 'xl')}<div class="fw-bold fs-5 mt-2">${FS.esc(known.name || known.username)}</div><div class="text-muted small">@${FS.esc(known.username)}</div>`);
@@ -1363,12 +1382,9 @@
     const done = (r) => {
       const u = (r && r.user) || { username: $m.find('[name=username]').val() };
       modal.hide();
-      const ov = document.createElement('div'); ov.className = 'acct-switching';
-      ov.innerHTML = `<div class="text-center">${avatar(u, 'xl')}<div class="spinner-border text-light my-3"></div><div class="fs-5 fw-semibold">Prepínam na ${FS.esc(u.name || u.username)}…</div></div>`;
-      document.body.appendChild(ov);
-      FS.accounts.save(u);
-      setTimeout(() => { location.href = 'index.php'; }, 400);
+      FS.switchingTo(u);
     };
+    const rem = () => $m.find('[name=remember]').is(':checked');
     const err = (e) => $m.find('.acct-err').text(e.message || String(e));
     $m.find('form').on('submit', async (e) => {
       e.preventDefault();
@@ -1376,23 +1392,29 @@
       const username = $m.find('[name=username]').val().trim(), password = $m.find('[name=password]').val();
       if (!username || !password) { err('Zadaj prihlasovacie meno aj heslo.'); return; }
       const $b = $m.find('[type=submit]').prop('disabled', true);
-      try { done(await FS.api('login', { username, password })); } catch (ex) { err(ex); $b.prop('disabled', false); }
+      try { done(await FS.api('login', { username, password, remember: rem() })); } catch (ex) { err(ex); $b.prop('disabled', false); }
     });
     $m.on('click', '.acct-wa', async () => {
       $m.find('.acct-err').text('');
-      try { done(await FS.webauthnLogin($m.find('[name=username]').val().trim())); }
+      try { done(await FS.webauthnLogin($m.find('[name=username]').val().trim(), rem())); }
       catch (ex) { err(ex.name === 'NotAllowedError' ? 'Prihlásenie odtlačkom bolo zrušené.' : ex); }
     });
     $m.on('click', '.acct-forget', (e) => {
       e.preventDefault();
       FS.accounts.remove(known.username);
+      if (known.id) FS.api('account_forget', { user_id: Number(known.id) }).catch(() => { });
       modal.hide();
       $(`.acct-menu [data-switch="${CSS.escape(known.username)}"]`).closest('li').remove();
       FS.toast('Účet bol odstránený z tohto zariadenia');
     });
     modal.show();
   };
-  $(document).on('click', '[data-switch]', function (e) { e.preventDefault(); FS.switchAccount(this.dataset.switch); });
+  $(document).on('click', '[data-switch]', async function (e) {
+    e.preventDefault();
+    const u = FS.accounts.list().find(a => a.username === this.dataset.switch);
+    if (await FS.quickSwitch(u)) return;
+    FS.switchAccount(this.dataset.switch);
+  });
   $(document).on('click', '#btnAddAccount', (e) => { e.preventDefault(); FS.switchAccount(null); });
 
   /* ---------- odhlásenie ---------- */

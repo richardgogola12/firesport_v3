@@ -17,7 +17,7 @@ if ($raw && str_contains($_SERVER['CONTENT_TYPE'] ?? '', 'application/json')) {
 $IN = array_merge($_GET, $IN);
 
 // verejné akcie (bez prihlásenia a bez CSRF)
-$public = ['login', 'register', 'logout', 'me', 'wa_login_options', 'wa_login_verify', 'results', 'live', 'overlay', 'league', 'events_public', 'version'];
+$public = ['login', 'register', 'logout', 'account_quick', 'account_switch', 'account_forget', 'me', 'wa_login_options', 'wa_login_verify', 'results', 'live', 'overlay', 'league', 'events_public', 'version'];
 
 function need_login(): array
 {
@@ -54,7 +54,7 @@ function inp_str(string $k, string $d = ''): string
 }
 
 // iba čítanie – smú ísť cez GET (nič nemenia)
-$readOnly = ['me', 'version', 'results', 'live', 'overlay', 'league', 'events_public', 'wa_login_options',
+$readOnly = ['me', 'version', 'account_quick', 'results', 'live', 'overlay', 'league', 'events_public', 'wa_login_options',
     'entity_def', 'entity_list', 'lookups', 'attempts', 'event_editors', 'event_editor_candidates', 'event_history',
     'audit_list', 'team_attempts', 'team_members', 'team_member_candidates', 'db_backup_list', 'ui_state_get', 'teams_dupes', 'my_credentials', 'update_check', 'wa_reg_options'];
 $isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
@@ -212,9 +212,8 @@ try {
                 q('UPDATE ' . t('users') . ' SET password_hash=? WHERE id=?', [password_hash(inp_str('password'), PASSWORD_DEFAULT), $u['id']]);
             }
             login_user((int)$u['id']);
-            $rem = inp('remember');
-            if ($rem === null) $rem = remember_parse() !== null; // prepnutie účtu: zariadenie ostane zapamätané, ak bolo
-            if ($rem) remember_issue((int)$u['id']); else remember_forget();
+            // predvolene si zariadenie účet zapamätá (rýchle prepínanie bez hesla); remember=false = nezapamätať
+            if (inp('remember') ?? true) remember_issue((int)$u['id']); else remember_forget((int)$u['id']);
             $out = ['ok' => true, 'csrf' => csrf_token(), 'user' => ['id' => (int)$u['id'], 'name' => $u['name'], 'username' => $u['username'], 'role' => $u['role']]];
             json_out($out);
 
@@ -236,8 +235,23 @@ try {
             rate_hit('register', $un);
             q('INSERT INTO ' . t('users') . " (username, password_hash, name, email, role, active) VALUES (?,?,?,?,'user',1)", [$un, password_hash($pw, PASSWORD_DEFAULT), $name, $email]);
             login_user((int)db()->lastInsertId());
-            remember_forget();
+            remember_deactivate();
             json_out(['ok' => true, 'csrf' => csrf_token()]);
+
+        case 'account_quick':
+            // na ktoré účty sa v tomto zariadení dá prepnúť bez hesla (iba id – mená má zariadenie vo svojom zozname)
+            json_out(['ok' => true, 'ids' => remember_user_ids()]);
+
+        case 'account_switch':
+            // prepnutie bez hesla: server overí tajný token toho účtu z HttpOnly cookie zariadenia
+            $uid = inp_int('user_id');
+            if (!$uid || !remember_switch($uid)) json_err('Na tento účet treba zadať heslo alebo odtlačok.', 403);
+            $u = q('SELECT id, name, username, role FROM ' . t('users') . ' WHERE id=?', [$uid])->fetch();
+            json_out(['ok' => true, 'csrf' => csrf_token(), 'user' => ['id' => (int)$u['id'], 'name' => $u['name'], 'username' => $u['username'], 'role' => $u['role']]]);
+
+        case 'account_forget':
+            remember_forget(inp_int('user_id'));
+            json_out(['ok' => true]);
 
         case 'logout':
             logout_user();
@@ -258,9 +272,7 @@ try {
             $u = q('SELECT * FROM ' . t('users') . ' WHERE id=? AND active=1', [$uid])->fetch();
             if (!$u) json_err('Účet je neaktívny.', 403);
             login_user($uid);
-            $rem = inp('remember');
-            if ($rem === null) $rem = remember_parse() !== null;
-            if ($rem) remember_issue($uid); else remember_forget();
+            if (inp('remember') ?? true) remember_issue($uid); else remember_forget($uid);
             json_out(['ok' => true, 'csrf' => csrf_token(), 'user' => ['id' => (int)$u['id'], 'name' => $u['name'], 'username' => $u['username'], 'role' => $u['role']]]);
 
         case 'wa_reg_options':
@@ -274,10 +286,10 @@ try {
 
         case 'my_credentials':
             $u = need_login();
-            $cur = remember_parse();
+            $dev = remember_device_selectors();
             json_out(['ok' => true,
                 'webauthn' => q('SELECT id, name, created_at, last_used FROM ' . t('webauthn_credentials') . ' WHERE user_id=? ORDER BY id', [$u['id']])->fetchAll(),
-                'remembered' => array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['user_agent'], 'created_at' => $r['created_at'], 'last_used' => $r['last_used'], 'current' => $cur && $cur[0] === $r['selector']],
+                'remembered' => array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['user_agent'], 'created_at' => $r['created_at'], 'last_used' => $r['last_used'], 'current' => in_array($r['selector'], $dev, true)],
                     q('SELECT id, selector, user_agent, created_at, last_used FROM ' . t('remember_tokens') . ' WHERE user_id=? AND expires_at > NOW() ORDER BY id', [$u['id']])->fetchAll())]);
 
         case 'my_credential_delete':
@@ -294,8 +306,8 @@ try {
             q('UPDATE ' . t('users') . ' SET password_hash=? WHERE id=?', [password_hash(inp_str('new'), PASSWORD_DEFAULT), $u['id']]);
             session_regenerate_id(true);
             // nové heslo odhlási všetky ostatné zapamätané zariadenia (toto ostane)
-            $cur = remember_parse();
-            q('DELETE FROM ' . t('remember_tokens') . ' WHERE user_id=? AND selector<>?', [$u['id'], $cur ? $cur[0] : '']);
+            $dev = remember_device_selectors() ?: [''];
+            q('DELETE FROM ' . t('remember_tokens') . ' WHERE user_id=? AND selector NOT IN (' . implode(',', array_fill(0, count($dev), '?')) . ')', array_merge([$u['id']], $dev));
             audit('password', 'user', (int)$u['id'], null, null, null, 'Zmena hesla');
             json_out(['ok' => true]);
 

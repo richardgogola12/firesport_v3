@@ -53,14 +53,18 @@ const go = () => location.href = NEXT || 'index.php';
 // voľba „Zapamätať si ma“ sa pamätá v prehliadači (predvolene zapnutá)
 $('#remember').prop('checked', localStorage.getItem('fs3_remember') !== '0').on('change', function () { localStorage.setItem('fs3_remember', this.checked ? '1' : '0'); });
 const remember = () => $('#remember').is(':checked');
-// uložené účty – klik predvyplní meno, heslo alebo odtlačok sa zadáva vždy
+// uložené účty – zapamätaný sa prihlási jedným klikom, ostatné predvyplnia meno
 const saved = FS.accounts.list();
 if (saved.length) {
   $('#savedAccts').removeClass('d-none');
   saved.forEach(u => {
     const b = $('<button type="button" class="acct-row border"></button>').html(FS.accountAvatar(u, 'md') + '<span class="flex-grow-1 text-start lh-sm"><b class="d-block"></b><small class="text-muted"></small></span><i class="bi bi-chevron-right text-muted"></i>');
     b.find('b').text(u.name || u.username); b.find('small').text('@' + u.username);
-    b.on('click', () => { $('#username').val(u.username); $('#password').val('').trigger('focus'); $('.acct-row').removeClass('is-current'); b.addClass('is-current'); });
+    b.on('click', async () => {
+      // zapamätaný účet sa prihlási bez hesla (server overí token zariadenia), inak sa predvyplní meno
+      if (await FS.quickSwitch(u)) return;
+      $('#username').val(u.username); $('#password').val('').trigger('focus'); $('.acct-row').removeClass('is-current'); b.addClass('is-current');
+    });
     $('#savedList').append(b);
   });
 }
