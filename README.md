@@ -74,6 +74,11 @@ Overené na testovacej databáze s 1 750 udalosťami, 41 000 pokusmi, 2 100 dru�
 - Záloha DB číta tabuľky nebufferovane, takže pamäť nerastie s veľkosťou tabuliek (200 000 riadkov: 2 MB namiesto 49 MB).
 - DataTables: `deferRender`, vykresľuje sa iba zobrazená strana.
 
+## Duplicity družstiev
+
+- **Import družstiev** (Administrácia → Družstvá → Import) preskočí duplicity v súbore aj v databáze. Zbor sa porovnáva bez „DHZ/SDH“, diakritiky, úvodzoviek a označenia, takže „IMEĽ A“, „Imel“ aj „DHZ Imeľ“ je ten istý zbor.
+- **Administrácia → Duplicity družstiev** (`teams_dupes.php`) nájde zbory zapísané v databáze viackrát a zlúči ich. Pokusy sa presunú na jedno družstvo a označenie z názvu (A, B, Dorast…) sa zapíše k pokusu. Pred zlúčením sa urobí záloha a zlúčenie prebehne celé, alebo vôbec. Logika je v `inc/teams_dedupe.php`.
+
 ## Pravidlá výpočtu
 - Výsledný čas = väčší z časov LP / PP.
 - Pri rovnosti výsledného času rozhoduje rýchlejší terč (menší čas); úplná rovnosť = rovnaké miesto, ďalšie miesto sa vynechá.

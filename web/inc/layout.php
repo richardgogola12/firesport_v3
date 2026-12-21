@@ -86,6 +86,7 @@ function page_header(string $title, string $active = '', array $opts = []): void
             <?php endforeach; ?>
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item" href="audit.php"><i class="bi bi-clock-history me-2 text-fs"></i>História zmien</a></li>
+            <li><a class="dropdown-item" href="teams_dupes.php"><i class="bi bi-intersect me-2 text-fs"></i>Duplicity družstiev</a></li>
             <li><a class="dropdown-item" href="import_pdhl.php"><i class="bi bi-file-earmark-arrow-up me-2 text-fs"></i>Import histórie PDHL</a></li>
             <li><a class="dropdown-item" href="backup.php"><i class="bi bi-database-down me-2 text-fs"></i>Záloha databázy</a></li>
             <li><a class="dropdown-item" href="update.php"><i class="bi bi-cloud-arrow-down me-2 text-fs"></i>Aktualizácia</a></li>

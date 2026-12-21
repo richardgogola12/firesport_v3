@@ -326,6 +326,14 @@ function entity_import(array $e, array $rows): array
     if (count($rows) > 5000) throw new RuntimeException('Naraz je možné importovať najviac 5000 riadkov.');
     $ins = $upd = 0;
     $errors = [];
+    $skipped = [];
+    // družstvá: duplicity (v súbore aj v databáze) sa preskočia – „IMEĽ A“, „Imel“ aj „DHZ Imeľ“ je ten istý zbor
+    $seen = null;
+    if ($e['name'] === 'teams') {
+        require_once __DIR__ . '/teams_dedupe.php';
+        $seen = [];
+        foreach (q('SELECT name FROM ' . t('teams'))->fetchAll(PDO::FETCH_COLUMN) as $n) $seen[team_canon((string)$n)[0]] = true;
+    }
     $pdo = db();
     $pdo->beginTransaction();
     try {
@@ -335,6 +343,11 @@ function entity_import(array $e, array $rows): array
             try {
                 $id = isset($row['id']) && $row['id'] !== '' && $row['id'] !== null ? (int)$row['id'] : null;
                 if ($id && !q('SELECT id FROM ' . t($e['name']) . ' WHERE id=?', [$id])->fetchColumn()) $id = null;
+                if ($seen !== null && !$id) {
+                    $k = team_canon(trim((string)($row['name'] ?? '')))[0];
+                    if ($k !== '' && isset($seen[$k])) { $skipped[] = trim((string)$row['name']); continue; }
+                    if ($k !== '') $seen[$k] = true;
+                }
                 $data = [];
                 foreach ($e['fields'] as $k => $f) {
                     if (!empty($f['readonly']) || !array_key_exists($k, $row)) continue;
@@ -357,7 +370,7 @@ function entity_import(array $e, array $rows): array
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $ex;
     }
-    return ['ok' => true, 'inserted' => $ins, 'updated' => $upd];
+    return ['ok' => true, 'inserted' => $ins, 'updated' => $upd, 'skipped' => count($skipped), 'skipped_names' => array_slice($skipped, 0, 200)];
 }
 
 /** Verejná definícia pre JS (bez SQL) */

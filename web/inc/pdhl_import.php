@@ -114,6 +114,8 @@ function pdhl_aliases(): array
         'velka paka' => ['Veľká Paka', 'DHZ'], 'allstars' => ['All Stars', ''], 'all stars' => ['All Stars', ''],
         'sdh velka bystrice' => ['Velká Bystřice', 'SDH'], 'velka bystrice' => ['Velká Bystřice', 'SDH'],
         'merotin' => ['Měrotín', 'SDH'], 'zlutice' => ['Žlutice', 'SDH'],
+        'dunasjky klatov' => ['Dunajský Klátov', 'DHZ'], 'cilizska radvann' => ['Čiližská Radvaň', 'DHZ'], 'cilizska radvan' => ['Čiližská Radvaň', 'DHZ'],
+        'hrnciarovce nad parnou' => ['Hrnčiarovce nad Parnou', 'DHZ'], 'orechova poton' => ['Orechová Potôň', 'DHZ'], 'michal na ostrove' => ['Michal na Ostrove', 'DHZ'],
         'zraloci kremnica' => ['Žraloci Kremnica', ''], 'lajosmizse' => ['Lajosmizse', ''], 'lovran' => ['Lovran', ''],
     ];
 }

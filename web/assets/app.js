@@ -948,7 +948,7 @@
       try {
         const r = await FS.api('entity_import', { entity: def.name, rows });
         modal.hide();
-        FS.toast(`Import hotový: pridaných ${r.inserted}, upravených ${r.updated}`);
+        FS.toast(`Import hotový: pridaných ${r.inserted}, upravených ${r.updated}` + (r.skipped ? `, preskočených duplicít ${r.skipped}` : ''));
         onDone && onDone();
       } catch (e) {
         const list = (e.data && e.data.errors) || [];

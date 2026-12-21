@@ -369,3 +369,7 @@ th.dt-rsz-th { position: relative; }
 th:hover > .dt-rsz::after, .dt-rsz:active::after { background: rgba(220, 53, 69, .45); }
 body.dt-resizing, body.dt-resizing * { cursor: col-resize !important; user-select: none !important; }
 @media (pointer: coarse) { .dt-rsz { width: 18px; right: -9px; } .dt-rsz::after { left: 8px; background: rgba(100, 116, 139, .25); } }
+
+/* duplicity družstiev */
+.dup-members { display: flex; flex-wrap: wrap; gap: .25rem .9rem; }
+.dup-m { white-space: nowrap; }

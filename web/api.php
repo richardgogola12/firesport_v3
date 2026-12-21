@@ -42,7 +42,7 @@ function inp(string $k, $d = null)
 // iba čítanie – smú ísť cez GET (nič nemenia)
 $readOnly = ['me', 'version', 'results', 'live', 'overlay', 'league', 'events_public', 'wa_login_options',
     'entity_def', 'entity_list', 'lookups', 'attempts', 'event_editors', 'event_editor_candidates', 'event_history',
-    'audit_list', 'db_backup_list', 'ui_state_get', 'my_credentials', 'update_check', 'wa_reg_options'];
+    'audit_list', 'db_backup_list', 'ui_state_get', 'teams_dupes', 'my_credentials', 'update_check', 'wa_reg_options'];
 $isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
 // všetko, čo niečo mení, musí prísť ako POST (inak by stačil podvrhnutý odkaz – CSRF)
 if (!in_array($action, $readOnly, true) && !$isPost) json_err('Táto akcia vyžaduje POST.', 405);
@@ -344,6 +344,19 @@ try {
             $n = (int)q('SELECT COUNT(*) FROM ' . t('user_ui_state') . ' WHERE user_id=?', [$u['id']])->fetchColumn();
             if ($n > 300) q('DELETE FROM ' . t('user_ui_state') . ' WHERE user_id=? ORDER BY updated_at LIMIT ' . ($n - 300), [$u['id']]);
             json_out(['ok' => true]);
+
+        case 'teams_dupes':
+            need_admin();
+            require_once __DIR__ . '/inc/teams_dedupe.php';
+            json_out(['ok' => true, 'groups' => team_duplicate_groups()]);
+
+        case 'teams_merge':
+            need_admin();
+            require_once __DIR__ . '/inc/teams_dedupe.php';
+            $sel = array_values(array_filter((array)inp('groups', []), 'is_array'));
+            if (!$sel) json_err('Nie je vybraná žiadna skupina.');
+            try { $r = team_merge($sel); } catch (Throwable $ex) { json_err('Nič sa nezlúčilo: ' . $ex->getMessage(), 422); }
+            json_out(['ok' => true] + $r + ['groups' => team_duplicate_groups()]);
 
         case 'entity_delete_bulk':
             // hromadné mazanie záznamov číselníka / udalostí – všetko alebo nič, každý záznam do histórie
