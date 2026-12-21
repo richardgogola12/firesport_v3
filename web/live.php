@@ -3,6 +3,7 @@ require __DIR__ . '/inc/init.php';
 $id = (int)($_GET['id'] ?? 0);
 $ev = q('SELECT id, name1 FROM ' . t('events') . ' WHERE id=?', [$id])->fetch();
 if (!$ev) { http_response_code(404); exit('Udalosť neexistuje'); }
+if (event_access($id) === 'none') deny_private_page();
 $canEdit = can_edit_event($id);
 page_header('Live – ' . $ev['name1'], '', ['bare' => true]);
 ?>

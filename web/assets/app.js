@@ -725,6 +725,45 @@
     return bulk;
   };
 
+  /* ---------- Členovia družstva (admin) – vidia neverejné tréningy družstva ---------- */
+  FS.teamMembers = function (team) {
+    if (!team) return;
+    const $m = $(`<div class="modal fade" tabindex="-1"><div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down"><div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-person-lock text-fs me-2"></i>Členovia – <span></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="alert alert-light border small"><i class="bi bi-info-circle me-1"></i>Členovia vidia neverejné udalosti (napr. tréningy), na ktorých toto družstvo štartovalo – iba pokusy svojich družstiev. Jeden používateľ môže byť členom viacerých družstiev.</div>
+        <label class="form-label small fw-semibold">Pridať člena</label>
+        <select class="form-select" data-add></select>
+        <div class="form-text">Napíš aspoň 2 znaky mena, prihlasovacieho mena alebo e-mailu.</div>
+        <ul class="list-group mt-3 tm-list"></ul>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Zavrieť</button></div>
+    </div></div></div>`).appendTo(document.body);
+    $m.find('.modal-title span').text(team.name);
+    const modal = new bootstrap.Modal($m[0]);
+    $m.on('hidden.bs.modal', () => { $m.find('[data-add]').select2('destroy'); modal.dispose(); $m.remove(); });
+    const load = async () => {
+      const r = await FS.api('team_members', { team_id: team.id }, 'GET');
+      const $l = $m.find('.tm-list').empty();
+      if (!r.data.length) $l.append('<li class="list-group-item text-muted small">Zatiaľ žiadni členovia.</li>');
+      r.data.forEach(u => $l.append($('<li class="list-group-item d-flex align-items-center gap-2"></li>')
+        .append($('<span class="flex-grow-1"></span>').append($('<b></b>').text(u.name || u.username), ' ', $('<small class="text-muted"></small>').text('@' + u.username)))
+        .append($('<button class="btn btn-sm btn-light text-danger" title="Odobrať"><i class="bi bi-x-lg"></i></button>').on('click', async () => {
+          try { await FS.api('team_member_remove', { team_id: team.id, user_id: u.id }); FS.toast('Člen odobratý'); load(); } catch (e) { FS.err(e); }
+        }))));
+    };
+    FS.select2($m.find('[data-add]'), {
+      dropdownParent: $m, placeholder: 'Hľadať používateľa…', minimumInputLength: 2,
+      language: { noResults: () => 'Nič sa nenašlo', inputTooShort: () => 'Napíš aspoň 2 znaky', searching: () => 'Hľadám…' },
+      ajax: { delay: 300, transport: (p, ok, fail) => FS.api('team_member_candidates', { team_id: team.id, q: p.data.term || '' }, 'GET').then(ok, fail),
+        processResults: (r) => ({ results: r.data.map(u => ({ id: u.id, text: (u.name || u.username) + ' (@' + u.username + ')' })) }) },
+    }).on('select2:select', async function (e) {
+      try { await FS.api('team_member_add', { team_id: team.id, user_id: e.params.data.id }); FS.toast('Člen pridaný'); $(this).val(null).trigger('change'); load(); } catch (err) { FS.err(err); }
+    });
+    load().catch(FS.err);
+    modal.show();
+  };
+
   /* ---------- Generický CRUD (číselníky, udalosti) ---------- */
   FS.crud = async function (wrap, entity, opts = {}) {
     const def = (await FS.api('entity_def', { entity }, 'GET')).def;

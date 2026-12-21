@@ -42,7 +42,7 @@ function inp(string $k, $d = null)
 // iba čítanie – smú ísť cez GET (nič nemenia)
 $readOnly = ['me', 'version', 'results', 'live', 'overlay', 'league', 'events_public', 'wa_login_options',
     'entity_def', 'entity_list', 'lookups', 'attempts', 'event_editors', 'event_editor_candidates', 'event_history',
-    'audit_list', 'team_attempts', 'db_backup_list', 'ui_state_get', 'teams_dupes', 'my_credentials', 'update_check', 'wa_reg_options'];
+    'audit_list', 'team_attempts', 'team_members', 'team_member_candidates', 'db_backup_list', 'ui_state_get', 'teams_dupes', 'my_credentials', 'update_check', 'wa_reg_options'];
 $isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
 // všetko, čo niečo mení, musí prísť ako POST (inak by stačil podvrhnutý odkaz – CSRF)
 if (!in_array($action, $readOnly, true) && !$isPost) json_err('Táto akcia vyžaduje POST.', 405);
@@ -452,6 +452,7 @@ try {
         case 'attempts':
             need_login();
             $eid = (int)inp('event_id');
+            if (!can_edit_event($eid)) json_err('Pokusy tejto udalosti môže upravovať iba jej autor alebo zapisovateľ.', 403);
             $rows = event_attempts($eid);
             $res = event_results($eid);
             $places = [];
@@ -732,6 +733,41 @@ try {
             unset($r);
             json_out($out);
 
+        /* ---------------- ČLENOVIA DRUŽSTIEV (prístup k neverejným tréningom) ---------------- */
+        case 'team_members':
+            need_admin();
+            $tid = (int)inp('team_id');
+            json_out(['ok' => true, 'data' => q('SELECT u.id, u.username, u.name, tm.created_at FROM ' . t('team_members') . ' tm JOIN ' . t('users') . ' u ON u.id=tm.user_id
+                WHERE tm.team_id=? ORDER BY COALESCE(NULLIF(u.name, ""), u.username)', [$tid])->fetchAll()]);
+
+        case 'team_member_candidates':
+            need_admin();
+            $tid = (int)inp('team_id');
+            $term = mb_substr(trim((string)inp('q', '')), 0, 40);
+            if (mb_strlen($term) < 2) json_out(['ok' => true, 'data' => []]);
+            $rows = q('SELECT u.id, u.username, u.name FROM ' . t('users') . ' u WHERE u.active=1
+                AND u.id NOT IN (SELECT user_id FROM ' . t('team_members') . ' WHERE team_id=?)
+                AND (u.username LIKE ? OR u.name LIKE ? OR u.email LIKE ?) ORDER BY COALESCE(NULLIF(u.name, ""), u.username) LIMIT 15',
+                [$tid, dt_like_esc($term), dt_like_esc($term), dt_like_esc($term)])->fetchAll();
+            json_out(['ok' => true, 'data' => $rows]);
+
+        case 'team_member_add':
+        case 'team_member_remove':
+            need_admin();
+            $tid = (int)inp('team_id'); $uid = (int)inp('user_id');
+            $team = q('SELECT id, name FROM ' . t('teams') . ' WHERE id=?', [$tid])->fetch();
+            $usr = q('SELECT id, username, name FROM ' . t('users') . ' WHERE id=?', [$uid])->fetch();
+            if (!$team || !$usr) json_err('Družstvo alebo používateľ neexistuje.', 404);
+            $who = $usr['name'] ?: $usr['username'];
+            if ($action === 'team_member_add') {
+                $n = q('INSERT IGNORE INTO ' . t('team_members') . ' (team_id, user_id) VALUES (?,?)', [$tid, $uid])->rowCount();
+                if ($n) audit('create', 'team_members', $tid, null, null, ['user' => $who], 'Člen družstva ' . $team['name'] . ': ' . $who);
+            } else {
+                $n = q('DELETE FROM ' . t('team_members') . ' WHERE team_id=? AND user_id=?', [$tid, $uid])->rowCount();
+                if ($n) audit('delete', 'team_members', $tid, null, ['user' => $who], null, 'Odobratý člen družstva ' . $team['name'] . ': ' . $who);
+            }
+            json_out(['ok' => true]);
+
         /* ---------------- ZÁLOHA DATABÁZY ---------------- */
         case 'db_backup':
             need_admin();
@@ -747,10 +783,12 @@ try {
 
         /* ---------------- VEREJNÉ VÝSTUPY ---------------- */
         case 'events_public':
-            json_out(['ok' => true, 'data' => q('SELECT e.id, e.name1, e.name2, e.event_date, e.place, et.name AS type_name FROM ' . t('events') . ' e LEFT JOIN ' . t('event_types') . ' et ON et.id=e.event_type_id ORDER BY e.event_date DESC, e.id DESC LIMIT 200')->fetchAll()]);
+            [$vis] = event_visible_sql('e');
+            json_out(['ok' => true, 'data' => q('SELECT e.id, e.name1, e.name2, e.event_date, e.place, et.name AS type_name FROM ' . t('events') . ' e LEFT JOIN ' . t('event_types') . ' et ON et.id=e.event_type_id WHERE ' . $vis . ' ORDER BY e.event_date DESC, e.id DESC LIMIT 200')->fetchAll()]);
 
         case 'results':
-            $res = event_results((int)inp('event_id'));
+            $res = event_results_for_viewer((int)inp('event_id'));
+            if (!empty($res['denied'])) json_err('Neverejná udalosť.', 403);
             if (!$res['event']) json_err('Udalosť neexistuje.', 404);
             foreach ($res['groups'] as &$g) $g['rows'] = array_map('attempt_row_out', $g['rows']);
             unset($g);
@@ -761,13 +799,14 @@ try {
         case 'live':
         case 'overlay':
             $eid = (int)inp('event_id');
-            $res = event_results($eid);
+            $res = event_results_for_viewer($eid);
+            if (!empty($res['denied'])) json_err('Neverejná udalosť.', 403);
             if (!$res['event']) json_err('Udalosť neexistuje.', 404);
             $ev = $res['event'];
             $stamp = md5(json_encode([$res, $ev['base_attempt_id'], $ev['last_attempt_id'], $ev['live_config'], $action === 'live' ? can_edit_event($eid) : 0]));
             // nič sa nezmenilo – pošli iba krátku odpoveď (live sa obnovuje každých pár sekúnd)
             if ((string)inp('stamp', '') === $stamp) json_out(['ok' => true, 'same' => true, 'stamp' => $stamp]);
-            $all = event_attempts($eid);
+            $all = viewer_filter_attempts(event_attempts($eid), $res['access']);
             $cfg = live_sanitize(json_decode((string)$ev['live_config'], true) ?: []);
             $baseId = $ev['base_attempt_id'] ? (int)$ev['base_attempt_id'] : null;
             $find = function (?int $id) use ($res, $all) {

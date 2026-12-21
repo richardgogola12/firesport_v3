@@ -8,7 +8,7 @@ page_hero('História zmien', 'Kto, kedy a čo zmenil – pokusy, časy, udalosti
   <table id="audit" class="table table-sm table-hover align-middle w-100"></table>
 </div></div>
 <?php page_footer([], <<<'JS'
-const ENT = { attempt: 'Pokus', events: 'Udalosť', event: 'Udalosť', teams: 'Družstvo', users: 'Používateľ', leagues: 'Liga', league_seasons: 'Ročník', league_points: 'Bodovanie', database: 'Databáza' };
+const ENT = { attempt: 'Pokus', events: 'Udalosť', event: 'Udalosť', teams: 'Družstvo', users: 'Používateľ', leagues: 'Liga', league_seasons: 'Ročník', league_points: 'Bodovanie', team_members: 'Člen družstva', database: 'Databáza' };
 const dt = new DataTable('#audit', {
   // stránkovanie a hľadanie na serveri – história môže byť veľmi dlhá
   serverSide: true,

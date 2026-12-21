@@ -227,6 +227,17 @@ function schema_migrations(): array
             "ALTER TABLE " . t('events') . " ADD KEY k_season (league_season_id, event_date), ADD KEY k_created (created_by)",
             "ALTER TABLE " . t('audit_log') . " ADD KEY k_user (user_id, id)",
         ],
+        9 => [
+            // neverejné druhy udalostí (tréningy) a členovia družstiev, ktorí ich smú vidieť
+            "ALTER TABLE " . t('event_types') . " ADD COLUMN is_private TINYINT(1) NOT NULL DEFAULT 0",
+            "CREATE TABLE IF NOT EXISTS " . t('team_members') . " (
+                team_id INT NOT NULL,
+                user_id INT NOT NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (team_id, user_id),
+                KEY k_user (user_id)
+            ) $E",
+        ],
     ];
 }
 

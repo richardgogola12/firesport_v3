@@ -24,18 +24,19 @@ FS.crud('#crud', 'events', {
 JS);
 else:
     // Timeline: roky (prepínač) → mesiace → udalosti pod sebou
-    $years = array_map('intval', q('SELECT DISTINCT YEAR(event_date) FROM ' . t('events') . ' ORDER BY 1 DESC')->fetchAll(PDO::FETCH_COLUMN));
+    [$vis] = event_visible_sql('e');
+    $years = array_map('intval', q('SELECT DISTINCT YEAR(e.event_date) FROM ' . t('events') . ' e WHERE ' . $vis . ' ORDER BY 1 DESC')->fetchAll(PDO::FETCH_COLUMN));
     $yearCnt = [];
-    foreach (q('SELECT YEAR(event_date) y, COUNT(*) n FROM ' . t('events') . ' GROUP BY YEAR(event_date)')->fetchAll() as $r) $yearCnt[(int)$r['y']] = (int)$r['n'];
+    foreach (q('SELECT YEAR(e.event_date) y, COUNT(*) n FROM ' . t('events') . ' e WHERE ' . $vis . ' GROUP BY YEAR(e.event_date)')->fetchAll() as $r) $yearCnt[(int)$r['y']] = (int)$r['n'];
     $y = (int)($_GET['y'] ?? 0);
     if (!in_array($y, $years, true)) $y = in_array((int)date('Y'), $years, true) ? (int)date('Y') : ($years[0] ?? (int)date('Y'));
-    $events = q('SELECT e.id, e.name1, e.name2, e.place, e.event_date, et.name AS type_name, l.short_name AS league_short, l.name AS league_name,
+    $events = q('SELECT e.id, e.name1, e.name2, e.place, e.event_date, et.name AS type_name, et.is_private, l.short_name AS league_short, l.name AS league_name,
             (SELECT COUNT(DISTINCT a.team_id) FROM ' . t('attempts') . ' a WHERE a.event_id=e.id) AS teams
         FROM ' . t('events') . ' e
         LEFT JOIN ' . t('event_types') . ' et ON et.id=e.event_type_id
         LEFT JOIN ' . t('league_seasons') . ' ls ON ls.id=e.league_season_id
         LEFT JOIN ' . t('leagues') . ' l ON l.id=ls.league_id
-        WHERE e.event_date >= ? AND e.event_date < ?
+        WHERE e.event_date >= ? AND e.event_date < ? AND ' . $vis . '
         ORDER BY e.event_date DESC, e.id DESC', [$y . '-01-01', ($y + 1) . '-01-01'])->fetchAll();
     $byMonth = [];
     foreach ($events as $ev) $byMonth[(int)date('n', strtotime($ev['event_date']))][] = $ev;
@@ -72,6 +73,7 @@ else:
           <div class="tl-meta">
             <?php if ($isToday): ?><span class="tl-badge tl-today"><span class="live-dot"></span> Dnes</span><?php elseif ($future): ?><span class="tl-badge tl-soon">Pripravuje sa</span><?php endif; ?>
             <?php if ($ev['type_name']): ?><span class="tl-badge"><?= h($ev['type_name']) ?></span><?php endif; ?>
+            <?php if ($ev['is_private']): ?><span class="tl-badge tl-private" title="Vidia iba členovia družstiev"><i class="bi bi-lock-fill"></i> Neverejné</span><?php endif; ?>
             <?php if ($ev['league_name']): ?><span class="tl-badge tl-league"><i class="bi bi-trophy-fill"></i> <?= h($ev['league_short'] ?: $ev['league_name']) ?></span><?php endif; ?>
           </div>
           <h3 class="tl-title"><a class="stretched-link" href="results.php?id=<?= (int)$ev['id'] ?>"><?= h($ev['name1']) ?></a></h3>

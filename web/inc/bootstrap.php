@@ -191,6 +191,65 @@ function is_event_owner(int $eventId): bool
     return (int)q('SELECT created_by FROM ' . t('events') . ' WHERE id=?', [$eventId])->fetchColumn() === (int)$u['id'];
 }
 
+/* ---------- Neverejné udalosti (tréningy) ----------
+ * Druh udalosti s is_private=1 nie je verejný. Plný prístup: admin, autor udalosti, zapisovatelia.
+ * Člen družstva (team_members) vidí udalosť, v ktorej jeho družstvo štartuje, ale iba pokusy svojich družstiev.
+ */
+
+/** ID družstiev, ktorých je aktuálny používateľ členom */
+function viewer_team_ids(): array
+{
+    static $cache = [];
+    $u = current_user();
+    if (!$u) return [];
+    $k = (int)$u['id'];
+    if (!isset($cache[$k])) {
+        try { $cache[$k] = array_map('intval', q('SELECT team_id FROM ' . t('team_members') . ' WHERE user_id=?', [$k])->fetchAll(PDO::FETCH_COLUMN)); }
+        catch (Throwable $e) { $cache[$k] = []; }
+    }
+    return $cache[$k];
+}
+
+function event_is_private(int $eventId): bool
+{
+    try {
+        return (bool)q('SELECT et.is_private FROM ' . t('events') . ' e JOIN ' . t('event_types') . ' et ON et.id=e.event_type_id WHERE e.id=?', [$eventId])->fetchColumn();
+    } catch (Throwable $e) { return false; }
+}
+
+/** 'full' = všetko, 'team' = iba pokusy vlastných družstiev, 'none' = bez prístupu */
+function event_access(int $eventId): string
+{
+    static $cache = [];
+    $uid = (int)(current_user()['id'] ?? 0);
+    $ck = $eventId . ':' . $uid;
+    if (isset($cache[$ck])) return $cache[$ck];
+    if (!event_is_private($eventId) || can_edit_event($eventId)) return $cache[$ck] = 'full';
+    $teams = viewer_team_ids();
+    if ($teams && q('SELECT 1 FROM ' . t('attempts') . ' WHERE event_id=? AND team_id IN (' . implode(',', $teams) . ') LIMIT 1', [$eventId])->fetchColumn()) return $cache[$ck] = 'team';
+    return $cache[$ck] = 'none';
+}
+
+/** SQL podmienka „udalosť je verejná“ (nie je neverejného druhu) */
+function event_public_sql(string $a = 'e'): string
+{
+    return 'NOT EXISTS (SELECT 1 FROM ' . t('event_types') . ' pt WHERE pt.id=' . $a . '.event_type_id AND pt.is_private=1)';
+}
+
+/** SQL podmienka „udalosť je pre aktuálneho používateľa viditeľná“ (alias tabuľky udalostí) */
+function event_visible_sql(string $a = 'e'): array
+{
+    $pub = event_public_sql($a);
+    $u = current_user();
+    if ($u && $u['role'] === 'admin') return ['1', []];
+    if (!$u) return [$pub, []];
+    $uid = (int)$u['id'];
+    $or = [$pub, $a . '.created_by=' . $uid, 'EXISTS (SELECT 1 FROM ' . t('event_editors') . ' ee WHERE ee.event_id=' . $a . '.id AND ee.user_id=' . $uid . ')'];
+    $teams = viewer_team_ids();
+    if ($teams) $or[] = 'EXISTS (SELECT 1 FROM ' . t('attempts') . ' pa WHERE pa.event_id=' . $a . '.id AND pa.team_id IN (' . implode(',', $teams) . '))';
+    return ['(' . implode(' OR ', $or) . ')', []];
+}
+
 /** Zápis do histórie zmien. $before/$after = polia; uložia sa iba zmenené hodnoty. */
 function audit(string $action, string $entity, ?int $entityId, ?int $eventId, ?array $before, ?array $after, string $summary = ''): void
 {
@@ -315,6 +374,17 @@ function csrf_token(): string
     return $t;
 }
 
+/** Stránka neverejnej udalosti bez prístupu: neprihláseného pošle na prihlásenie, inak 403 */
+function deny_private_page(): void
+{
+    require_login_page();
+    http_response_code(403);
+    page_header('Neverejná udalosť', 'events');
+    echo '<div class="empty-state py-5"><i class="bi bi-lock"></i><h4>Neverejná udalosť</h4><p class="text-muted">Tréningové údaje vidia iba členovia družstiev, ktoré na ňom štartovali. O pridanie do družstva požiadaj administrátora.</p><a class="btn btn-fs" href="index.php">Späť na udalosti</a></div>';
+    page_footer();
+    exit;
+}
+
 function require_login_page(): array
 {
     $u = current_user();
@@ -372,3 +442,9 @@ function fmt_time($v): string
 }
 
 require_once __DIR__ . '/schema.php';
+
+/** Hodnota pre LIKE '%…%' s ošetrenými zástupnými znakmi */
+function dt_like_esc(string $v): string
+{
+    return '%' . str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $v) . '%';
+}

@@ -3,10 +3,10 @@ require __DIR__ . '/inc/init.php';
 // ročníky so súhrnom (jeden dotaz – aj pri veľa ročníkoch rýchle)
 $seasons = q('SELECT ls.id, ls.year, ls.active, ls.name AS season_name, l.id AS league_id, l.name AS league_name, l.short_name, (l.logo IS NOT NULL AND l.logo<>"") AS has_logo,
         CONCAT(l.name, " ", ls.year) AS text,
-        (SELECT COUNT(*) FROM ' . t('events') . ' e WHERE e.league_season_id=ls.id) AS n_events,
-        (SELECT COUNT(*) FROM ' . t('events') . ' e WHERE e.league_season_id=ls.id AND e.event_date<=CURDATE()) AS n_done,
-        (SELECT MAX(e.event_date) FROM ' . t('events') . ' e WHERE e.league_season_id=ls.id AND e.event_date<=CURDATE()) AS last_date,
-        (SELECT COUNT(DISTINCT a.team_id) FROM ' . t('attempts') . ' a JOIN ' . t('events') . ' e ON e.id=a.event_id WHERE e.league_season_id=ls.id AND a.is_league=1) AS n_teams
+        (SELECT COUNT(*) FROM ' . t('events') . ' e WHERE e.league_season_id=ls.id AND ' . event_public_sql('e') . ') AS n_events,
+        (SELECT COUNT(*) FROM ' . t('events') . ' e WHERE e.league_season_id=ls.id AND e.event_date<=CURDATE() AND ' . event_public_sql('e') . ') AS n_done,
+        (SELECT MAX(e.event_date) FROM ' . t('events') . ' e WHERE e.league_season_id=ls.id AND e.event_date<=CURDATE() AND ' . event_public_sql('e') . ') AS last_date,
+        (SELECT COUNT(DISTINCT a.team_id) FROM ' . t('attempts') . ' a JOIN ' . t('events') . ' e ON e.id=a.event_id WHERE e.league_season_id=ls.id AND a.is_league=1 AND ' . event_public_sql('e') . ') AS n_teams
     FROM ' . t('league_seasons') . ' ls LEFT JOIN ' . t('leagues') . ' l ON l.id=ls.league_id
     ORDER BY ls.active DESC, ls.year DESC, ls.id DESC')->fetchAll();
 $sid = (int)($_GET['season'] ?? 0);
@@ -66,7 +66,7 @@ if (!$st['season']) {
 }
 
 // súhrn ročníka
-$attempts = (int)q('SELECT COUNT(*) FROM ' . t('attempts') . ' a JOIN ' . t('events') . ' e ON e.id=a.event_id WHERE e.league_season_id=? AND a.is_league=1', [$sid])->fetchColumn();
+$attempts = (int)q('SELECT COUNT(*) FROM ' . t('attempts') . ' a JOIN ' . t('events') . ' e ON e.id=a.event_id WHERE e.league_season_id=? AND a.is_league=1 AND ' . event_public_sql('e'), [$sid])->fetchColumn();
 $best = null;
 foreach ($st['groups'] as $g) foreach ($g['teams'] as $tm) {
     if ($tm['best'] !== null && ($best === null || $tm['best'] < $best['t'])) $best = ['t' => $tm['best'], 'team' => $tm['team'], 'cat' => $g['sex_name'] . ' · ' . $g['categ_name']];

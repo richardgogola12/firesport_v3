@@ -240,7 +240,8 @@ function league_standings(int $seasonId): array
 {
     $season = q('SELECT ls.*, l.name AS league_name FROM ' . t('league_seasons') . ' ls LEFT JOIN ' . t('leagues') . ' l ON l.id=ls.league_id WHERE ls.id=?', [$seasonId])->fetch();
     if (!$season) return ['season' => null, 'events' => [], 'groups' => []];
-    $events = q('SELECT id, name1, name2, event_date FROM ' . t('events') . ' WHERE league_season_id=? ORDER BY event_date, id', [$seasonId])->fetchAll();
+    // neverejné udalosti (tréningy) sa do ligy nikdy nepočítajú
+    $events = q('SELECT e.id, e.name1, e.name2, e.event_date FROM ' . t('events') . ' e WHERE e.league_season_id=? AND ' . event_public_sql('e') . ' ORDER BY e.event_date, e.id', [$seasonId])->fetchAll();
     $groups = [];
     foreach ($events as $ev) {
         $res = event_results((int)$ev['id']);
@@ -326,12 +327,13 @@ function team_stats(int $teamId, int $year = 0): array
 {
     $team = q('SELECT * FROM ' . t('teams') . ' WHERE id=?', [$teamId])->fetch();
     if (!$team) return ['team' => null];
+    $vis = team_event_visible_sql($teamId, 'e');
     $years = array_map('intval', q('SELECT DISTINCT YEAR(e.event_date) FROM ' . t('attempts') . ' a JOIN ' . t('events') . ' e ON e.id=a.event_id
-        WHERE a.team_id=? ORDER BY 1 DESC', [$teamId])->fetchAll(PDO::FETCH_COLUMN));
+        WHERE a.team_id=? AND ' . $vis . ' ORDER BY 1 DESC', [$teamId])->fetchAll(PDO::FETCH_COLUMN));
     $sql = 'SELECT DISTINCT e.id, e.name1, e.name2, e.event_date, e.place, et.name AS type_name, e.league_season_id
         FROM ' . t('attempts') . ' a JOIN ' . t('events') . ' e ON e.id=a.event_id
         LEFT JOIN ' . t('event_types') . ' et ON et.id=e.event_type_id
-        WHERE a.team_id=?';
+        WHERE a.team_id=? AND ' . $vis;
     $par = [$teamId];
     if ($year) { $sql .= ' AND YEAR(e.event_date)=?'; $par[] = $year; }
     $events = q($sql . ' ORDER BY e.event_date, e.id', $par)->fetchAll();
@@ -474,12 +476,30 @@ function sort_modes(): array
  * team_stats s krátkodobou cache na disku (var/cache) – výpočet umiestnení cez všetky udalosti
  * je pri družstve s tisíckou udalostí drahý. Cache sa zneplatní pri každej zmene (posledné ID v histórii zmien).
  */
+/** Ktoré udalosti sa započítajú do štatistík družstva: verejné + neverejné, ak je divák admin, autor, zapisovateľ alebo člen tohto družstva */
+function team_event_visible_sql(int $teamId, string $a = 'e'): string
+{
+    $u = current_user();
+    if ($u && $u['role'] === 'admin') return '1';
+    if ($u && in_array($teamId, viewer_team_ids(), true)) return '1';
+    $or = [event_public_sql($a)];
+    if ($u) {
+        $uid = (int)$u['id'];
+        $or[] = $a . '.created_by=' . $uid;
+        $or[] = 'EXISTS (SELECT 1 FROM ' . t('event_editors') . ' ee WHERE ee.event_id=' . $a . '.id AND ee.user_id=' . $uid . ')';
+    }
+    return '(' . implode(' OR ', $or) . ')';
+}
+
 function team_stats_cached(int $teamId, int $year = 0): array
 {
     $dir = dirname(__DIR__) . '/var/cache';
     $ver = 0;
     try { $ver = (int)q('SELECT MAX(id) FROM ' . t('audit_log'))->fetchColumn(); } catch (Throwable $e) { return team_stats($teamId, $year); }
-    $f = $dir . '/team_' . $teamId . '_' . $year . '.json';
+    // výsledok závisí od toho, kto sa pozerá (neverejné tréningy)
+    $u = current_user();
+    $who = !$u ? 'p' : ($u['role'] === 'admin' ? 'a' : 'u' . (int)$u['id']);
+    $f = $dir . '/team_' . $teamId . '_' . $year . '_' . $who . '.json';
     if (is_file($f)) {
         $c = json_decode((string)@file_get_contents($f), true);
         if (is_array($c) && ($c['v'] ?? null) === $ver && ($c['app'] ?? '') === APP_VERSION && filemtime($f) > time() - 3600) return $c['st'];
@@ -489,4 +509,32 @@ function team_stats_cached(int $teamId, int $year = 0): array
     @file_put_contents($f . '.tmp', json_encode(['v' => $ver, 'app' => APP_VERSION, 'st' => $st], JSON_UNESCAPED_UNICODE));
     @rename($f . '.tmp', $f);
     return $st;
+}
+
+/** Pokusy povolené pre aktuálneho diváka (pri prístupe „team“ iba vlastné družstvá) */
+function viewer_filter_attempts(array $rows, string $access): array
+{
+    if ($access === 'full') return $rows;
+    if ($access !== 'team') return [];
+    $teams = array_flip(viewer_team_ids());
+    return array_values(array_filter($rows, fn($r) => isset($teams[(int)$r['team_id']])));
+}
+
+/** event_results podľa oprávnení diváka – neverejná udalosť: null pre cudzích, iba vlastné družstvá pre členov */
+function event_results_for_viewer(int $eventId): array
+{
+    $acc = event_access($eventId);
+    $res = event_results($eventId);
+    if ($acc === 'none') return ['event' => null, 'groups' => [], 'non_competitive' => [], 'access' => 'none', 'denied' => (bool)$res['event']];
+    $res['access'] = $acc;
+    if ($acc === 'team') {
+        foreach ($res['groups'] as $i => &$g) {
+            $g['rows'] = viewer_filter_attempts($g['rows'], $acc);
+            best_shot($g);
+        }
+        unset($g);
+        $res['groups'] = array_values(array_filter($res['groups'], fn($g) => $g['rows']));
+        $res['non_competitive'] = viewer_filter_attempts($res['non_competitive'], $acc);
+    }
+    return $res;
 }

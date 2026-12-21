@@ -104,3 +104,10 @@ Overené na testovacej databáze s 1 750 udalosťami, 41 000 pokusmi, 2 100 dru�
 ## PWA
 Web sa dá nainštalovať ako aplikácia (Android/Chrome: tlačidlo „Inštalovať“ v menu, iPhone: Safari → Zdieľať → Pridať na plochu). `manifest.json` + service worker `sw.php` (cache statických súborov podľa verzie, stránky a API vždy zo siete, bez pripojenia sa zobrazí `offline.html`). Po aktualizácii webu aplikácia ponúkne „Obnoviť“. PWA vyžaduje HTTPS. Pozor: `id` v manifeste sa počíta voči koreňu domény, preto je napevno `/firesportv3/` (pri `./` by sa aplikácia zliala s inými PWA na rovnakej doméne).
 | `profile.php` | odtlačok prsta (WebAuthn), zmena hesla |
+
+## Neverejné tréningy a členovia družstiev
+
+- V **Administrácia → Druhy udalostí** zaškrtni pri druhu (napr. Tréning) **Neverejné**. Udalosti tohto druhu sa nezobrazia verejne, nepočítajú sa do ligy ani do verejných štatistík.
+- V **Administrácia → Družstvá** tlačidlom 🔒 (Členovia) pridáš k družstvu používateľov. Jeden používateľ môže byť vo viacerých družstvách.
+- Člen vidí neverejné udalosti, na ktorých jeho družstvo štartovalo – iba pokusy svojich družstiev (výsledky, live, štatistiky družstva).
+- Všetko vidí administrátor, autor udalosti a jej zapisovatelia.

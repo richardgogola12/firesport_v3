@@ -25,6 +25,7 @@ function entities(): array
             'title' => 'Druhy udalostí', 'desc' => 'Súťaž, tréning a ďalšie typy udalostí', 'icon' => 'calendar-event', 'access' => 'admin', 'order' => 'sort_order, name',
             'fields' => [
                 'name' => ['label' => 'Názov', 'type' => 'text', 'required' => true],
+                'is_private' => ['label' => 'Neverejné (vidia iba členovia družstiev)', 'type' => 'bool', 'default' => 0],
                 'sort_order' => ['label' => 'Poradie', 'type' => 'int', 'default' => 0],
             ],
         ],
@@ -247,7 +248,10 @@ function entity_list(array $e, array $req, bool $mine = false): array
         }
     };
     $where = []; $par = [];
-    if (!empty($e['owned']) && $mine && $u) { $where[] = 'x.created_by = ?'; $par[] = (int)$u['id']; }
+    $base = [];
+    if (!empty($e['owned']) && $mine && $u) $base[] = 'x.created_by = ' . (int)$u['id'];
+    if ($e['name'] === 'events') $base[] = event_visible_sql('x')[0]; // neverejné tréningy iba pre oprávnených
+    $where = $base;
     // filtre v stĺpcoch: výber a áno/nie = presná hodnota, inak „obsahuje“
     foreach ($req['cols'] as $k => $v) {
         if ($k !== '_owner' && !isset($fields[$k])) continue;
@@ -278,8 +282,8 @@ function entity_list(array $e, array $req, bool $mine = false): array
         }
     }
     $orderSql = $ord ? implode(', ', $ord) . ', x.id DESC' : preg_replace('/(^|,\s*)([a-z_]+)/', '$1x.$2', $e['order']);
-    $total = (int)q('SELECT COUNT(*) FROM ' . $tbl . ' x' . (!empty($e['owned']) && $mine && $u ? ' WHERE x.created_by=' . (int)$u['id'] : ''))->fetchColumn();
-    $filtered = $where ? (int)q('SELECT COUNT(*) FROM ' . $tbl . ' x' . $w, $par)->fetchColumn() : $total;
+    $total = (int)q('SELECT COUNT(*) FROM ' . $tbl . ' x' . ($base ? ' WHERE ' . implode(' AND ', $base) : ''))->fetchColumn();
+    $filtered = count($where) > count($base) ? (int)q('SELECT COUNT(*) FROM ' . $tbl . ' x' . $w, $par)->fetchColumn() : $total;
     $limit = $req['length'] < 0 ? '' : ' LIMIT ' . (int)$req['start'] . ', ' . (int)$req['length'];
     $rows = q('SELECT x.* FROM ' . $tbl . ' x' . $w . ' ORDER BY ' . $orderSql . $limit, $par)->fetchAll();
     return ['draw' => $req['draw'], 'recordsTotal' => $total, 'recordsFiltered' => $filtered, 'data' => entity_rows_out($e, $rows)];
@@ -365,6 +369,9 @@ function entity_delete(array $e, int $id): void
     }
     if (isset($e['before_delete'])) $e['before_delete']($id);
     if ($e['name'] === 'users') q('DELETE FROM ' . t('user_ui_state') . ' WHERE user_id=?', [$id]);
+    if ($e['name'] === 'users' || $e['name'] === 'teams') {
+        try { q('DELETE FROM ' . t('team_members') . ' WHERE ' . ($e['name'] === 'users' ? 'user_id' : 'team_id') . '=?', [$id]); } catch (Throwable $ex) { }
+    }
     q('DELETE FROM ' . t($e['name']) . ' WHERE id=?', [$id]);
 }
 

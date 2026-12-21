@@ -1,7 +1,8 @@
 <?php
 require __DIR__ . '/inc/init.php';
 $id = (int)($_GET['id'] ?? 0);
-$res = event_results($id);
+$res = event_results_for_viewer($id);
+if (!empty($res['denied'])) deny_private_page();
 $ev = $res['event'];
 if (!$ev) { http_response_code(404); exit('Udalosť neexistuje'); }
 $tts = time_types();
@@ -86,7 +87,7 @@ page_hero('Výsledková listina', $sub, 'list-ol', $kick, '<div class="no-print 
 // kto je práve na základni (pre divákov na mobile)
 $baseRow = null; $nextRows = [];
 if (!empty($ev['base_attempt_id'])) {
-    $allA = event_attempts($id);
+    $allA = viewer_filter_attempts(event_attempts($id), $res['access']);
     foreach ($allA as $a) if ((int)$a['id'] === (int)$ev['base_attempt_id'] && $a['is_pending']) $baseRow = $a;
     if ($baseRow) $nextRows = next_attempts($allA, (int)$baseRow['id'], 2);
 }
