@@ -23,19 +23,19 @@ body.bare { background: var(--lv-bg, #0f172a); margin: 0; }
 .lv-cell.clickable:hover { transform: scale(1.015); }
 @keyframes lvpulse { 0%,100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--lv-accent) 60%, transparent); } 50% { box-shadow: 0 0 1.6vh .4vh color-mix(in srgb, var(--lv-accent) 50%, transparent); } }
 .lv-top { display: flex; align-items: flex-start; gap: .7vw; padding-right: calc(5vh * var(--fs)); }
-.lv-place { font-size: calc(4.2vh * var(--fs)); font-weight: 900; line-height: 1; color: var(--lv-place); min-width: 1.6em; display: flex; align-items: center; gap: .15em; }
+.lv-place { font-size: calc(4.2vh * var(--fs) * var(--sz-place, 1)); font-weight: 900; line-height: 1; color: var(--lv-place); min-width: 1.6em; display: flex; align-items: center; gap: .15em; }
 .lv-place .medal { font-size: .6em; }
 .lv-place .medal.m1 { color: #fbbf24; } .lv-place .medal.m2 { color: #cbd5e1; } .lv-place .medal.m3 { color: #d97706; }
-.lv-team { font-size: calc(2.3vh * var(--fs)); font-weight: 700; line-height: 1.15; color: var(--lv-text); overflow-wrap: anywhere; }
-.lv-cat { font-size: calc(1.5vh * var(--fs)); color: var(--lv-muted); }
+.lv-team { font-size: calc(2.3vh * var(--fs) * var(--sz-team, 1)); font-weight: 700; line-height: 1.12; color: var(--lv-text); overflow-wrap: break-word; word-break: normal; hyphens: auto; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.lv-cat { font-size: calc(1.5vh * var(--fs) * var(--sz-cat, 1)); color: var(--lv-muted); }
 .lv-times { display: flex; justify-content: space-between; align-items: flex-end; gap: .4vw; font-variant-numeric: tabular-nums; }
-.lv-tt { font-size: calc(1.6vh * var(--fs)); color: var(--lv-muted); white-space: nowrap; }
-.lv-final { font-size: calc(3.6vh * var(--fs)); font-weight: 800; color: var(--lv-text); line-height: 1; }
-.lv-flag { font-size: calc(2.6vh * var(--fs)); font-weight: 800; display: inline-flex; align-items: center; gap: .2em; }
+.lv-tt { font-size: calc(1.6vh * var(--fs) * var(--sz-times, 1)); color: var(--lv-muted); white-space: nowrap; }
+.lv-final { font-size: calc(3.6vh * var(--fs) * var(--sz-final, 1)); font-weight: 800; color: var(--lv-text); line-height: 1; }
+.lv-flag { font-size: calc(2.6vh * var(--fs) * var(--sz-flag, 1)); font-weight: 800; display: inline-flex; align-items: center; gap: .2em; }
 .lv-flag.f-D { color: #f87171; } .lv-flag.f-NP { color: #fbbf24; } .lv-flag.f-base { color: var(--lv-accent); }
-.lv-pts { position: absolute; top: .7vh; right: .8vh; background: var(--lv-accent); color: #111; font-weight: 800; border-radius: .7vh; padding: 0 .7vh; font-size: calc(1.8vh * var(--fs)); }
+.lv-pts { position: absolute; top: .7vh; right: .8vh; background: var(--lv-accent); color: #111; font-weight: 800; border-radius: .7vh; padding: 0 .7vh; font-size: calc(1.8vh * var(--fs) * var(--sz-pts, 1)); }
 .lv-pts.muted { background: rgba(127,127,127,.35); color: var(--lv-text); }
-.lv-ticker { flex: 0 0 auto; display: flex; gap: 2vw; align-items: center; padding: .9vh 1.5vw; background: rgba(0,0,0,.28); font-size: 2.1vh; white-space: nowrap; overflow: hidden; }
+.lv-ticker { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: .6vh 2vw; align-items: center; padding: .9vh 1.5vw; background: rgba(0,0,0,.28); font-size: calc(2.1vh * var(--sz-ticker, 1)); white-space: nowrap; overflow: hidden; }
 .lv-ticker .tk { display: inline-flex; align-items: center; gap: .5em; min-width: 0; }
 .lv-ticker .tk b { overflow: hidden; text-overflow: ellipsis; }
 .lv-ticker .lbl { font-size: .75em; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; padding: .1em .5em; border-radius: .4em; background: var(--lv-accent); color: #111; }
@@ -61,13 +61,14 @@ body.bare { background: var(--lv-bg, #0f172a); margin: 0; }
 .lv.mobile .lv-clock { font-size: 1rem; margin-left: auto; }
 .lv.mobile .lv-grid { grid-auto-rows: minmax(96px, auto); }
 .lv.mobile .lv-cell { padding: .6rem .7rem; min-height: 96px; }
-.lv.mobile .lv-place { font-size: calc(1.7rem * var(--fs)); }
-.lv.mobile .lv-team { font-size: calc(1rem * var(--fs)); }
-.lv.mobile .lv-cat, .lv.mobile .lv-tt { font-size: calc(.75rem * var(--fs)); }
-.lv.mobile .lv-final { font-size: calc(1.5rem * var(--fs)); }
-.lv.mobile .lv-flag { font-size: calc(1.1rem * var(--fs)); }
-.lv.mobile .lv-pts { font-size: calc(.8rem * var(--fs)); top: .4rem; right: .5rem; }
-.lv.mobile .lv-ticker { position: sticky; bottom: 0; font-size: .8rem; flex-wrap: wrap; white-space: normal; gap: .4rem 1rem; padding: .5rem .8rem; backdrop-filter: blur(6px); }
+.lv.mobile .lv-place { font-size: calc(1.7rem * var(--fs) * var(--sz-place, 1)); }
+.lv.mobile .lv-team { font-size: calc(1rem * var(--fs) * var(--sz-team, 1)); }
+.lv.mobile .lv-cat { font-size: calc(.75rem * var(--fs) * var(--sz-cat, 1)); }
+.lv.mobile .lv-tt { font-size: calc(.75rem * var(--fs) * var(--sz-times, 1)); }
+.lv.mobile .lv-final { font-size: calc(1.5rem * var(--fs) * var(--sz-final, 1)); }
+.lv.mobile .lv-flag { font-size: calc(1.1rem * var(--fs) * var(--sz-flag, 1)); }
+.lv.mobile .lv-pts { font-size: calc(.8rem * var(--fs) * var(--sz-pts, 1)); top: .4rem; right: .5rem; }
+.lv.mobile .lv-ticker { position: sticky; bottom: 0; font-size: calc(.8rem * var(--sz-ticker, 1)); flex-wrap: wrap; white-space: normal; gap: .4rem 1rem; padding: .5rem .8rem; backdrop-filter: blur(6px); }
 .lv.mobile .lv-top { padding-right: 2.6rem; }
 body.bare:has(.lv.mobile) { overflow: auto; }
 
@@ -81,25 +82,26 @@ body.bare:has(.lv.mobile) { overflow: auto; }
   .lv.mobile .lv-grid { padding-bottom: 1rem; }
 }
 
-/* najlepší zostrek */
-.lv-best { flex: 0 0 auto; display: flex; align-items: center; gap: 1.2vw; padding: .8vh 1.5vw; background: linear-gradient(90deg, color-mix(in srgb, var(--lv-accent) 26%, var(--lv-bg)), var(--lv-bg) 85%); border-bottom: 1px solid color-mix(in srgb, var(--lv-accent) 40%, transparent); font-size: calc(2.1vh * var(--fs)); overflow: hidden; white-space: nowrap; }
-.lvb-ico { width: 4.4vh; height: 4.4vh; flex: 0 0 4.4vh; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--lv-accent); color: #111; font-size: 2.4vh; box-shadow: 0 0 1.6vh color-mix(in srgb, var(--lv-accent) 60%, transparent); }
-.lvb-lbl { font-size: .62em; line-height: 1.05; text-transform: uppercase; letter-spacing: .08em; font-weight: 800; color: var(--lv-accent); }
-.lvb-item { display: inline-flex; align-items: center; gap: .7vw; min-width: 0; }
-.lvb-item + .lvb-item { padding-left: 1.2vw; border-left: 1px solid color-mix(in srgb, var(--lv-text) 20%, transparent); }
-.lvb-g { font-size: .7em; color: var(--lv-muted); font-weight: 700; text-transform: uppercase; }
-.lvb-time { font-size: 1.45em; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--lv-text); }
-.lvb-h { font-weight: 700; color: var(--lv-text); overflow: hidden; text-overflow: ellipsis; }
-.lvb-h small { color: var(--lv-accent); font-weight: 800; margin-left: .2em; }
-.lvb-h + .lvb-h::before { content: '·'; margin-right: .5vw; color: var(--lv-muted); }
-.lvb-tie { font-size: .6em; font-weight: 800; text-transform: uppercase; background: var(--lv-accent); color: #111; border-radius: .5em; padding: .1em .5em; }
+/* najlepší zostrek – v tele štvorčeka (zvýraznený terč) */
 .lv-tt.best { color: var(--lv-accent); font-weight: 800; }
 .lv-tt.best i { margin-right: .15em; }
 .lv-cell.has-best::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: .5vh; background: var(--lv-accent); }
-.lv.mobile .lv-best { flex-wrap: wrap; white-space: normal; gap: .4rem .8rem; padding: .55rem .8rem; font-size: calc(.9rem * var(--fs)); }
-.lv.mobile .lvb-ico { width: 1.8rem; height: 1.8rem; flex-basis: 1.8rem; font-size: 1rem; }
-.lv.mobile .lvb-item { flex-wrap: wrap; gap: .2rem .5rem; }
-.lv.mobile .lvb-item + .lvb-item { padding-left: 0; border-left: 0; }
-.lv.mobile .lvb-item { width: 100%; }
-.lv.mobile .lvb-lbl br { display: none; }
 .lv.mobile .lv-cell.has-best::after { width: 4px; }
+
+/* štartové číslo – výrazný štítok */
+.lv-sno { flex: 0 0 auto; align-self: flex-start; min-width: 1.7em; padding: .05em .3em; border-radius: .35em; background: var(--lv-text); color: var(--lv-bg); font-weight: 900; text-align: center; line-height: 1.25; font-variant-numeric: tabular-nums; font-size: calc(2.6vh * var(--fs) * var(--sz-startno, 1)); letter-spacing: -.02em; }
+.lv.mobile .lv-sno { font-size: calc(1.15rem * var(--fs) * var(--sz-startno, 1)); }
+.lv-name { min-width: 0; flex: 1 1 auto; }
+.lv-ticker .lbl.best { background: var(--lv-accent); color: #111; }
+.lv-ticker .tk-best { gap: .45em; }
+.lv-ticker .tk-time { font-weight: 900; font-size: 1.15em; font-variant-numeric: tabular-nums; }
+.lv-ticker .tk-tt { color: var(--lv-accent); font-weight: 800; font-size: .85em; }
+.lv-ticker .tk-tie { font-size: .7em; font-weight: 800; text-transform: uppercase; background: rgba(255,255,255,.15); border-radius: .4em; padding: .05em .45em; }
+
+/* hlavička štvorčeka: štartové číslo + poradie v riadku, názov družstva na celú šírku pod nimi */
+.lv-top { align-items: center; min-height: 0; }
+.lv-top:empty { display: none; }
+.lv-name { margin-top: .4vh; padding-right: .2vw; }
+.lv-ticker .tk-h { white-space: nowrap; }
+.lv-ticker .tk-h + .tk-h::before { content: '·'; margin: 0 .45em; opacity: .6; }
+.lv.mobile .lv-ticker .tk-best { flex-wrap: wrap; white-space: normal; }

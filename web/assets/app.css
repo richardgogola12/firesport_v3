@@ -332,5 +332,24 @@ a.team-link:hover { color: var(--fs); text-decoration: underline; }
 .best-shot .bs-tie { font-size: .7rem; font-weight: 700; text-transform: uppercase; color: #fff; background: #b45309; border-radius: 999px; padding: .05rem .5rem; }
 .best-shot-cell { display: inline-flex; align-items: center; gap: .15rem; background: #fef3c7; color: #92400e; font-weight: 800; border-radius: 6px; padding: 0 .3rem; }
 .best-shot-cell i, .best-shot-txt i { color: #f59e0b; font-size: .85em; }
-.best-shot-txt { color: #92400e; font-weight: 700; }
+.best-shot-txt { color: #92400e; font-weight: 700; white-space: nowrap; }
 @media print { .best-shot { background: none; border-color: #999; } .best-shot-cell { background: none; } }
+
+/* ---------- Zoradenie a štartové čísla ---------- */
+.sort-switch { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .25rem; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: .2rem; }
+.sort-switch .ss-lbl { font-size: .78rem; color: #64748b; font-weight: 600; padding: 0 .4rem 0 .5rem; }
+.sort-switch .ss-opt { font-size: .85rem; font-weight: 600; color: #334155; text-decoration: none; padding: .3rem .75rem; border-radius: 999px; white-space: nowrap; }
+.sort-switch .ss-opt:hover { background: #f1f5f9; }
+.sort-switch .ss-opt.active { background: var(--fs); color: #fff; }
+.startno { display: inline-flex; align-items: center; justify-content: center; min-width: 2.2rem; height: 2.2rem; padding: 0 .35rem; border-radius: 10px; background: #0f172a; color: #fff; font-weight: 900; font-size: 1.15rem; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.table-results .team-cell { min-width: 9rem; overflow-wrap: break-word; word-break: normal; hyphens: auto; }
+@media (max-width: 575.98px) {
+  .sort-switch { width: 100%; justify-content: space-between; }
+  .sort-switch .ss-lbl { display: none; }
+  .sort-switch .ss-opt { flex: 1; text-align: center; padding: .35rem .4rem; font-size: .8rem; }
+  .startno { min-width: 1.9rem; height: 1.9rem; font-size: 1rem; border-radius: 8px; }
+  .table-results .team-cell { min-width: 0; white-space: normal; }
+  .table-results th, .table-results td { padding-left: .25rem; padding-right: .25rem; }
+  .table-results thead th { font-size: .62rem; letter-spacing: .02em; }
+}
+@media print { .startno { background: none; color: #000; border: 1.5px solid #000; } }

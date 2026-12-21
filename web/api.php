@@ -144,11 +144,14 @@ function attempt_row_out(array $r): array
 function live_default_config(): array
 {
     return [
-        'cols' => 6, 'rows' => 5, 'mode' => 'results', 'group' => 'rotate', 'refresh' => 3, 'rotate' => 10, 'font' => 100, 'title' => '',
+        'cols' => 6, 'rows' => 5, 'mode' => 'results', 'sort' => 'start', 'group' => 'rotate', 'refresh' => 3, 'rotate' => 10, 'font' => 100, 'title' => '',
+        // veľkosť jednotlivých údajov v % (100 = predvolené)
+        'sizes' => ['startno' => 100, 'place' => 100, 'team' => 100, 'cat' => 100, 'times' => 100, 'final' => 100, 'flag' => 100, 'pts' => 100, 'ticker' => 100],
         'theme' => 'dark', 'radius' => 12, 'gap' => 8, 'mobileAuto' => true,
         'colors' => ['bg' => '#0f172a', 'cell' => '#1e293b', 'text' => '#ffffff', 'muted' => '#94a3b8', 'accent' => '#f59e0b', 'head1' => '#7f1d1d', 'head2' => '#b91c1c', 'place' => '#fbbf24'],
-        'show' => ['place' => true, 'time' => true, 'times' => true, 'league' => true, 'flag' => true, 'category' => true, 'startno' => false,
-            'header' => true, 'clock' => true, 'ticker' => true, 'medals' => true, 'icons' => true, 'best' => true],
+        'show' => ['place' => true, 'time' => true, 'times' => true, 'league' => true, 'flag' => true, 'category' => true, 'startno' => true,
+            'header' => true, 'clock' => true, 'ticker' => true, 'medals' => true, 'icons' => true, 'best' => true,
+            'tk_base' => true, 'tk_next' => true, 'tk_last' => true],
     ];
 }
 
@@ -161,6 +164,10 @@ function live_sanitize(array $in): array
         if (isset($in[$k])) $c[$k] = max($min, min($max, (int)$in[$k]));
     }
     if (isset($in['mode']) && in_array($in['mode'], ['results', 'start'], true)) $c['mode'] = $in['mode'];
+    if (isset($in['sort']) && in_array($in['sort'], ['start', 'time', 'flag'], true)) $c['sort'] = $in['sort'];
+    foreach ($d['sizes'] as $k => $v) {
+        if (isset($in['sizes'][$k])) $c['sizes'][$k] = max(40, min(300, (int)$in['sizes'][$k]));
+    }
     if (isset($in['group']) && preg_match('/^(rotate|all|\d+-\d+)$/', (string)$in['group'])) $c['group'] = (string)$in['group'];
     if (isset($in['theme']) && ($in['theme'] === 'custom' || isset(live_themes()[$in['theme']]))) $c['theme'] = $in['theme'];
     if (isset($in['title'])) $c['title'] = mb_substr(trim((string)$in['title']), 0, 80);

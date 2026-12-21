@@ -253,18 +253,19 @@
       }
       const hasLeague = !!d.league;
       const head = (nc) => {
-        const h = [nc ? '#' : 'Miesto', 'Družstvo'];
+        const h = [nc ? '' : 'Miesto', 'Št. č.', 'Družstvo'];
         if (nc) h.push('Kat.');
         d.tts.forEach(t => h.push(t));
         h.push('Výsledný čas', 'Verdikt');
         if (hasLeague && !nc) h.push('Liga', 'Body');
-        return h.map((t, i) => ({ text: t, style: 'th', alignment: i === 1 ? 'left' : 'center' }));
+        return h.map((t, i) => ({ text: t, style: 'th', alignment: i === 2 ? 'left' : 'center' }));
       };
       const table = (rows, nc) => {
         const body = [head(nc)];
         rows.forEach(r => {
           const row = [
-            { text: nc ? String(r.no) : (r.place ? r.place + '.' : ''), alignment: 'center', bold: !nc && r.place && r.place <= 3 },
+            { text: !nc && r.place ? r.place + '.' : '', alignment: 'center', bold: !nc && r.place && r.place <= 3 },
+            { text: String(r.no), alignment: 'center', bold: true, fontSize: 11 },
             { text: [{ text: r.team, bold: true }, r.note ? { text: '  ' + r.note, color: MUTED, fontSize: 7.5 } : ''] },
           ];
           if (nc) row.push({ text: r.cat, alignment: 'center' });
@@ -273,7 +274,7 @@
           if (hasLeague && !nc) row.push({ text: r.league ? (r.lplace ? r.lplace + '.' : '•') : '', alignment: 'center' }, { text: r.lpts, alignment: 'center', bold: true });
           body.push(row);
         });
-        const widths = body[0].map((c, i) => (i === 1 ? '*' : 'auto'));
+        const widths = body[0].map((c, i) => (i === 2 ? '*' : 'auto'));
         return {
           table: { headerRows: 1, widths, body, dontBreakRows: true },
           layout: {

@@ -60,10 +60,10 @@ Stiahne vetvu `main` z GitHubu, prepíše súbory (okrem `config.local.php` a `v
 |---|---|
 | `index.php` | zoznam udalostí (prihlásený: správa udalostí) |
 | `event.php?id=` | pokusy – inline edit, modal, drag & drop poradia, základňa, rýchly zápis času |
-| `results.php?id=` | výsledková listina podľa kategórií, ligové body, tlač; **PDF** s logom ligy a podpismi; **Zdieľať / QR** – QR kód a plagát pre divákov (`&live=1` = automatická obnova, banner „Na základni“) |
+| `results.php?id=` | výsledková listina podľa kategórií, zoradenie podľa výsledného času (predvolené) / verdiktu / štartového čísla (`&sort=`), štartové čísla, ligové body, tlač; **PDF** s logom ligy a podpismi; **Zdieľať / QR** – QR kód a plagát pre divákov (`&live=1` = automatická obnova, banner „Na základni“) |
 | `league.php` | celková ligová tabuľka |
 | `team.php?id=` | štatistiky družstva – osobný rekord, priemer, úspešnosť, medaily, ligové body, najlepší LP/PP, graf vývoja času, všetky pokusy; filter podľa sezóny |
-| `live.php?id=` | live tabuľka (predvolene 6×5), nastaviteľná, 18 farebných tém + vlastná; parametre `cols, rows, mode, group, font, refresh, rotate, show` |
+| `live.php?id=` | live tabuľka (predvolene 6×5), nastaviteľná, 18 farebných tém + vlastná; zoradenie v kategórii (predvolene štartové číslo / výsledný čas / verdikt), výrazné štartové číslo, veľkosť každého údaja zvlášť (záložka Veľkosti), spodný pás s voliteľnými položkami: na základni, nasleduje, posledný, najlepší zostrek |
 | `overlay.php?id=` | stream overlay pre OBS (priehľadný), parametre `pos=top`, `scale=120`, `chroma=1`, `show=base,last,next` |
 | `admin.php?e=` | číselníky (len admin), import XLS/XLSX; logo ligy sa nahrá v „Ligy“ (PNG/JPG/WebP) |
 | `cookies.php` | informácie o cookies |

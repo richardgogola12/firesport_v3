@@ -7,6 +7,18 @@ if (!$ev) { http_response_code(404); exit('Udalosť neexistuje'); }
 $tts = time_types();
 $hasLeague = (bool)$ev['league_season_id'];
 $filter = (string)($_GET['g'] ?? '');
+// zoradenie v kategórii: výsledný čas (predvolené) / verdikt / štartové číslo
+$sort = (string)($_GET['sort'] ?? 'time');
+if (!isset(sort_modes()[$sort])) $sort = 'time';
+foreach ($res['groups'] as &$__g) $__g['rows'] = sort_rows($__g['rows'], $sort);
+unset($__g);
+$res['non_competitive'] = sort_rows($res['non_competitive'], $sort === 'time' ? 'start' : $sort);
+$qs = function (array $over = []) use ($id, $filter, $sort) {
+    $p = array_merge(['id' => $id, 'g' => $filter, 'sort' => $sort], $over);
+    if ($p['g'] === '') unset($p['g']);
+    if ($p['sort'] === 'time') unset($p['sort']);
+    return '?' . http_build_query($p);
+};
 page_header('Výsledky – ' . $ev['name1'], 'events');
 
 /** Pás „Najlepší zostrek“ nad tabuľkou kategórie (pri zhode viac držiteľov) */
@@ -24,7 +36,8 @@ function res_table(array $rows, array $tts, bool $hasLeague, bool $nonComp = fal
     <div class="table-responsive">
     <table class="table table-sm table-striped table-results align-middle mb-0">
       <thead><tr>
-        <th class="text-center"><?= $nonComp ? '#' : 'Miesto' ?></th>
+        <th class="text-center"><?= $nonComp ? '' : 'Miesto' ?></th>
+        <th class="text-center" title="Štartové číslo">Št. č.</th>
         <th>Družstvo</th>
         <?php if ($nonComp): ?><th>Kat.</th><?php endif; ?>
         <?php foreach ($tts as $tt): ?><th class="text-end d-none d-sm-table-cell"><?= h($tt['code']) ?></th><?php endforeach; ?>
@@ -35,11 +48,12 @@ function res_table(array $rows, array $tts, bool $hasLeague, bool $nonComp = fal
       <tbody>
       <?php foreach ($rows as $r): ?>
         <tr>
-          <td class="text-center"><?= $nonComp ? (int)$r['start_no'] : ($r['place'] ? '<span class="place-badge place-' . (int)$r['place'] . '">' . (int)$r['place'] . '</span>' : '') ?></td>
-          <td class="fw-semibold"><?= $r['team_id'] ? '<a class="team-link" href="team.php?id=' . (int)$r['team_id'] . '">' . h($r['team_display']) . '</a>' : h($r['team_display']) ?><?php if ($r['note']): ?> <small class="text-muted">(<?= h($r['note']) ?>)</small><?php endif; ?>
+          <td class="text-center"><?= !$nonComp && $r['place'] ? '<span class="place-badge place-' . (int)$r['place'] . '">' . (int)$r['place'] . '</span>' : '' ?></td>
+          <td class="text-center"><span class="startno"><?= (int)$r['start_no'] ?></span></td>
+          <td class="fw-semibold team-cell"><?= $r['team_id'] ? '<a class="team-link" href="team.php?id=' . (int)$r['team_id'] . '">' . h($r['team_display']) . '</a>' : h($r['team_display']) ?><?php if ($r['note']): ?> <small class="text-muted">(<?= h($r['note']) ?>)</small><?php endif; ?>
             <div class="d-sm-none small text-muted fw-normal tabular"><?= implode(' · ', array_map(fn($tt) => in_array($tt['code'], $r['best_targets'] ?? [], true)
                 ? '<span class="best-shot-txt"><i class="bi bi-lightning-charge-fill"></i>' . h($tt['code'] . ' ' . fmt_time($r['times'][$tt['id']] ?? null)) . '</span>'
-                : h($tt['code'] . ' ' . fmt_time($r['times'][$tt['id']] ?? null)), $tts)) ?></div></td>
+                : '<span class="text-nowrap">' . h($tt['code'] . ' ' . fmt_time($r['times'][$tt['id']] ?? null)) . '</span>', $tts)) ?></div></td>
           <?php if ($nonComp): ?><td><?= h(($r['sex_code'] ?? '') . ' ' . ($r['categ_code'] ?? '')) ?></td><?php endif; ?>
           <?php foreach ($tts as $tt): $isBest = in_array($tt['code'], $r['best_targets'] ?? [], true); ?><td class="text-end time-cell d-none d-sm-table-cell"><?= $isBest ? '<span class="best-shot-cell" title="Najlepší zostrek v kategórii"><i class="bi bi-lightning-charge-fill"></i>' . h(fmt_time($r['times'][$tt['id']] ?? null)) . '</span>' : h(fmt_time($r['times'][$tt['id']] ?? null)) ?></td><?php endforeach; ?>
           <td class="text-end final-time"><?= $r['ranked'] ? h(fmt_time($r['final_time'])) : '' ?></td>
@@ -86,12 +100,20 @@ if ($baseRow): ?>
 </div>
 <?php endif; ?>
 
-<ul class="nav nav-pills mb-3 no-print">
-  <li class="nav-item"><a class="nav-link <?= $filter === '' ? 'active' : '' ?>" href="?id=<?= $id ?>">Všetko</a></li>
-  <?php foreach ($res['groups'] as $g): ?>
-    <li class="nav-item"><a class="nav-link <?= $filter === $g['key'] ? 'active' : '' ?>" href="?id=<?= $id ?>&g=<?= h($g['key']) ?>"><?= h($g['sex_name'] . ' – ' . $g['categ_name']) ?></a></li>
-  <?php endforeach; ?>
-</ul>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3 no-print">
+  <ul class="nav nav-pills me-auto">
+    <li class="nav-item"><a class="nav-link <?= $filter === '' ? 'active' : '' ?>" href="<?= h($qs(['g' => ''])) ?>">Všetko</a></li>
+    <?php foreach ($res['groups'] as $g): ?>
+      <li class="nav-item"><a class="nav-link <?= $filter === $g['key'] ? 'active' : '' ?>" href="<?= h($qs(['g' => $g['key']])) ?>"><?= h($g['sex_name'] . ' – ' . $g['categ_name']) ?></a></li>
+    <?php endforeach; ?>
+  </ul>
+  <div class="sort-switch" role="group" aria-label="Zoradiť">
+    <span class="ss-lbl"><i class="bi bi-sort-down"></i> Zoradiť:</span>
+    <?php foreach (sort_modes() as $k => [$lbl, $ico]): ?>
+      <a class="ss-opt <?= $sort === $k ? 'active' : '' ?>" href="<?= h($qs(['sort' => $k])) ?>"><i class="bi bi-<?= h($ico) ?>"></i> <?= h($lbl) ?></a>
+    <?php endforeach; ?>
+  </div>
+</div>
 
 <?php foreach ($res['groups'] as $g): if ($filter !== '' && $filter !== $g['key']) continue; ?>
   <div class="card shadow-sm mb-3 results-group">

@@ -9,7 +9,7 @@ window.FSLive = (function () {
     green: { bg: '#052e16', cell: '#14532d', text: '#ffffff', muted: '#86efac', accent: '#facc15', head1: '#14532d', head2: '#16a34a', place: '#fde047' },
   };
   const FLAG_ICON = { OK: 'check-circle-fill', D: 'x-octagon-fill', NP: 'exclamation-triangle-fill', 'N/A': 'hourglass-split' };
-  let P, data = null, serverCfg = null, cfg = null, page = 0, pages = [], lastStamp = '', rotTimer = null, refTimer = null, flags = [];
+  let curPage = null, P, data = null, serverCfg = null, cfg = null, page = 0, pages = [], lastStamp = '', rotTimer = null, refTimer = null, flags = [];
   const qs = new URLSearchParams(location.search);
   const esc = FS.esc, ft = FS.fmtTime;
 
@@ -44,13 +44,29 @@ window.FSLive = (function () {
     root.setProperty('--lv-muted', c.muted); root.setProperty('--lv-accent', c.accent); root.setProperty('--lv-h1', c.head1);
     root.setProperty('--lv-h2', c.head2); root.setProperty('--lv-place', c.place);
     root.setProperty('--lv-radius', cfg.radius + 'px'); root.setProperty('--lv-gap', cfg.gap + 'px');
-    document.getElementById('lv').style.setProperty('--fs', (cfg.font || 100) / 100);
+    const lvEl = document.getElementById('lv');
+    lvEl.style.setProperty('--fs', (cfg.font || 100) / 100);
+    const sz = cfg.sizes || {};
+    ['startno', 'place', 'team', 'cat', 'times', 'final', 'flag', 'pts', 'ticker'].forEach(k => lvEl.style.setProperty('--sz-' + k, (sz[k] || 100) / 100));
     document.getElementById('lvHead').style.display = cfg.show.header ? '' : 'none';
     document.getElementById('lvClock').style.display = cfg.show.clock ? '' : 'none';
     document.getElementById('lvTicker').style.display = cfg.show.ticker ? '' : 'none';
   }
 
   const gkey = (r) => (r.sex_type_id || 0) + '-' + (r.categ_type_id || 0);
+
+  // zoradenie v kategórii: štartové číslo (predvolené) / výsledný čas / verdikt
+  function sortRows(rows) {
+    const by = cfg.sort || 'start';
+    const r = rows.slice();
+    if (by === 'start') r.sort((a, b) => a.start_no - b.start_no);
+    else if (by === 'flag') {
+      const k = (x) => x.is_pending ? 999 : (Number(x.is_valid) ? 0 : 1 + Number(x.flag_sort || 0));
+      const t = (x) => (Number(x.is_valid) && x.final_time !== null ? Number(x.final_time) : 99999);
+      r.sort((a, b) => (k(a) - k(b)) || (t(a) - t(b)) || (a.start_no - b.start_no));
+    }
+    return r; // 'time' = poradie zo servera
+  }
 
   function buildPages() {
     const mobile = isMobile();
@@ -67,11 +83,11 @@ window.FSLive = (function () {
       else if (cfg.group === 'all') push('Štartová listina', data.start_list, groups);
       else { const g = groups.find(x => x.key === cfg.group); push(g ? g.sex_name + ' – ' + g.categ_name : '', data.start_list.filter(r => gkey(r) === cfg.group), g ? [g] : []); }
     } else if (cfg.group === 'rotate' || cfg.group === 'all') {
-      groups.forEach(g => push(g.sex_name + ' – ' + g.categ_name, g.rows, [g]));
+      groups.forEach(g => push(g.sex_name + ' – ' + g.categ_name, sortRows(g.rows), [g]));
       if (mobile) { const all = pages.flatMap(p => p.items.map(it => Object.assign({ _grp: p.title }, it))); pages = [{ title: 'Všetky kategórie', items: all, grps: groups }]; }
     } else {
       const g = groups.find(x => x.key === cfg.group);
-      push(g ? g.sex_name + ' – ' + g.categ_name : '', g ? g.rows : [], g ? [g] : []);
+      push(g ? g.sex_name + ' – ' + g.categ_name : '', g ? sortRows(g.rows) : [], g ? [g] : []);
     }
     if (!pages.length) pages.push({ title: '', items: [], grps: [] });
     if (page >= pages.length) page = 0;
@@ -93,7 +109,8 @@ window.FSLive = (function () {
       const medal = s.medals && cfg.mode !== 'start' && pl && pl <= 3 && ic ? `<i class="bi bi-award-fill medal m${pl}"></i>` : '';
       place = `<div class="lv-place">${pl ? pl + '.' : ''}${medal}</div>`;
     }
-    const cat = [s.startno && cfg.mode !== 'start' ? '#' + r.start_no : '', s.category ? [r.sex_code, r.categ_code].filter(Boolean).join(' · ') : '', r._grp && !s.category ? r._grp : ''].filter(Boolean).join(' · ');
+    const sno = s.startno && cfg.mode !== 'start' ? `<div class="lv-sno" title="Štartové číslo">${Number(r.start_no)}</div>` : '';
+    const cat = [s.category ? [r.sex_code, r.categ_code].filter(Boolean).join(' · ') : '', r._grp && !s.category ? r._grp : ''].filter(Boolean).join(' · ');
     const bt = s.best ? (r.best_targets || []) : [];
     if (bt.length) cls.push('has-best');
     const times = s.times ? data.time_types.map(tt => bt.includes(tt.code)
@@ -108,7 +125,8 @@ window.FSLive = (function () {
     if (s.league && r.league_place) pts = `<span class="lv-pts">${ic ? '<i class="bi bi-trophy-fill"></i> ' : ''}${Number(r.league_points)} b</span>`;
     else if (s.league && r.is_league && ic) pts = '<span class="lv-pts muted"><i class="bi bi-trophy"></i></span>';
     return `<div class="${cls.join(' ')}" data-id="${r.id}">${pts}
-      <div class="lv-top">${place}<div><div class="lv-team">${esc(r.team_display)}</div>${cat ? `<div class="lv-cat">${esc(cat)}</div>` : ''}</div></div>
+      <div class="lv-top">${sno}${place}</div>
+      <div class="lv-name"><div class="lv-team">${esc(r.team_display)}</div>${cat ? `<div class="lv-cat">${esc(cat)}</div>` : ''}</div>
       <div class="lv-times"><div>${times}</div><div>${right}</div></div></div>`;
   }
 
@@ -134,36 +152,33 @@ window.FSLive = (function () {
     document.getElementById('lvTitle').textContent = cfg.title || data.event.name1;
     document.getElementById('lvSub').textContent = [data.event.name2, data.event.league].filter(Boolean).join(' · ');
     document.getElementById('lvGroup').textContent = pg.title;
-    renderBest(pg);
+    curPage = pg;
     const pageTxt = pages.length > 1 ? `strana ${page + 1}/${pages.length}` : '';
     document.getElementById('lvPage').textContent = cfg.show.ticker ? '' : pageTxt;
     renderTicker(pageTxt);
   }
 
-  // pás „Najlepší zostrek“ – pre kategóriu na aktuálnej strane (pri viacerých kategóriách každá zvlášť)
-  function renderBest(pg) {
-    const el = document.getElementById('lvBest');
-    const list = (pg.grps || []).filter(g => g.best_shot);
-    if (!cfg.show.best || !list.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
-    el.style.display = '';
-    const multi = (pg.grps || []).length > 1;
-    el.innerHTML = `<span class="lvb-ico"><i class="bi bi-lightning-charge-fill"></i></span><span class="lvb-lbl">Najlepší <br>zostrek</span>` + list.map(g => {
-      const b = g.best_shot;
-      const who = b.holders.map(h => `<span class="lvb-h">${esc(h.team)} <small>${esc(h.targets.join(' = '))}</small></span>`).join('');
-      return `<span class="lvb-item">${multi ? `<span class="lvb-g">${esc([g.sex_name, g.categ_name].join(' – '))}</span>` : ''}<span class="lvb-time">${ft(b.time)}</span>${who}${b.holders.length > 1 ? '<span class="lvb-tie">zhoda</span>' : ''}</span>`;
-    }).join('');
-  }
-
   function renderTicker(pageTxt) {
     if (!cfg.show.ticker) return;
     const parts = [];
-    if (data.base) parts.push(`<span class="tk"><span class="lbl">Na základni</span><b>${esc(data.base.team_display)}</b></span>`);
+    const s = cfg.show;
+    if (s.tk_base !== false && data.base) parts.push(`<span class="tk"><span class="lbl">Na základni</span><b>${esc(data.base.team_display)}</b></span>`);
     const nx = (data.next || []).filter(Boolean)[0];
-    if (nx) parts.push(`<span class="tk"><span class="lbl next">Nasleduje</span><b>${esc(nx.team_display)}</b></span>`);
+    if (s.tk_next !== false && nx) parts.push(`<span class="tk"><span class="lbl next">Nasleduje</span><b>${esc(nx.team_display)}</b></span>`);
     const L = data.last;
-    if (L && !L.is_pending) {
+    if (s.tk_last !== false && L && !L.is_pending) {
       const res = L.is_valid ? `${ft(L.final_time)}${L.place ? ` · ${L.place}. miesto` : ''}` : esc(L.flag_name || L.flag_code);
       parts.push(`<span class="tk"><span class="lbl last">Posledný</span><b>${esc(L.team_display)}</b> ${res}</span>`);
+    }
+    // najlepší zostrek kategórie (kategórie na aktuálnej strane; pri zhode všetci držitelia)
+    if (s.best) {
+      const grps = ((curPage && curPage.grps) || []).filter(g => g.best_shot);
+      const multi = ((curPage && curPage.grps) || []).length > 1;
+      grps.forEach(g => {
+        const b = g.best_shot;
+        const who = b.holders.map(h => `<span class="tk-h"><b>${esc(h.team)}</b> <span class="tk-tt">${esc(h.targets.join(' = '))}</span></span>`).join('');
+        parts.push(`<span class="tk tk-best"><span class="lbl best"><i class="bi bi-lightning-charge-fill"></i> Najlepší zostrek${multi ? ' ' + esc(g.sex_name + ' ' + g.categ_name) : ''}</span><span class="tk-time">${ft(b.time)}</span> ${who}${b.holders.length > 1 ? ' <span class="tk-tie">zhoda</span>' : ''}</span>`);
+      });
     }
     if (!parts.length) parts.push('<span class="tk" style="opacity:.5">Čakáme na štart…</span>');
     if (pageTxt) parts.push(`<span class="tk ms-auto" style="opacity:.6;font-size:.8em">${pageTxt}</span>`);
@@ -182,7 +197,8 @@ window.FSLive = (function () {
     const $g = $f.find('[name=group]').empty();
     $g.append('<option value="rotate">Striedať kategórie</option><option value="all">Všetky</option>');
     data.groups.forEach(g => $g.append($('<option>').val(g.key).text(g.sex_name + ' – ' + g.categ_name)));
-    ['cols', 'rows', 'mode', 'group', 'refresh', 'rotate', 'font', 'title', 'radius', 'gap'].forEach(k => $f.find(`[name=${k}]`).val(cfg[k]));
+    ['cols', 'rows', 'mode', 'sort', 'group', 'refresh', 'rotate', 'font', 'title', 'radius', 'gap'].forEach(k => $f.find(`[name=${k}]`).val(cfg[k]));
+    Object.keys(cfg.sizes || {}).forEach(k => { $f.find(`[name="sizes.${k}"]`).val(cfg.sizes[k]); $f.find(`.sz-val[data-for="${k}"]`).text(cfg.sizes[k] + ' %'); });
     $f.find('[name=mobileAuto]').prop('checked', !!cfg.mobileAuto);
     $f.find(`[name=theme][value=${cfg.theme}]`).prop('checked', true);
     const c = colors();
@@ -192,9 +208,10 @@ window.FSLive = (function () {
   }
 
   function readCfgForm() {
-    const $f = $('#cfgForm'); const c = { show: {}, colors: {} };
+    const $f = $('#cfgForm'); const c = { show: {}, colors: {}, sizes: {} };
+    $f.find('[name^="sizes."]').each(function () { c.sizes[this.name.slice(6)] = Number(this.value); $f.find(`.sz-val[data-for="${this.name.slice(6)}"]`).text(this.value + ' %'); });
     ['cols', 'rows', 'refresh', 'rotate', 'font', 'radius', 'gap'].forEach(k => c[k] = Number($f.find(`[name=${k}]`).val()));
-    ['mode', 'group', 'title'].forEach(k => c[k] = $f.find(`[name=${k}]`).val());
+    ['mode', 'sort', 'group', 'title'].forEach(k => c[k] = $f.find(`[name=${k}]`).val());
     c.theme = $f.find('[name=theme]:checked').val() || 'dark';
     c.mobileAuto = $f.find('[name=mobileAuto]').is(':checked');
     $f.find('[name^="show."]').each(function () { c.show[this.name.slice(5)] = this.checked; });

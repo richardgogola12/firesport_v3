@@ -14,7 +14,6 @@ page_header('Live – ' . $ev['name1'], '', ['bare' => true]);
     <div class="lv-grp" id="lvGroup"></div>
     <div class="lv-clock" id="lvClock"></div>
   </header>
-  <div class="lv-best" id="lvBest" style="display:none"></div>
   <div class="lv-grid" id="grid"></div>
   <footer class="lv-ticker" id="lvTicker"></footer>
 </div>
@@ -32,6 +31,7 @@ page_header('Live – ' . $ev['name1'], '', ['bare' => true]);
       <ul class="nav nav-pills nav-fill mb-3" role="tablist">
         <li class="nav-item"><button type="button" class="nav-link active" data-bs-toggle="pill" data-bs-target="#tLayout">Rozloženie</button></li>
         <li class="nav-item"><button type="button" class="nav-link" data-bs-toggle="pill" data-bs-target="#tData">Údaje</button></li>
+        <li class="nav-item"><button type="button" class="nav-link" data-bs-toggle="pill" data-bs-target="#tSize">Veľkosti</button></li>
         <li class="nav-item"><button type="button" class="nav-link" data-bs-toggle="pill" data-bs-target="#tLook">Vzhľad</button></li>
       </ul>
       <div class="tab-content">
@@ -40,7 +40,9 @@ page_header('Live – ' . $ev['name1'], '', ['bare' => true]);
             <div class="col-6"><label class="form-label">Stĺpce</label><input type="number" min="1" max="12" class="form-control" name="cols"></div>
             <div class="col-6"><label class="form-label">Riadky</label><input type="number" min="1" max="12" class="form-control" name="rows"></div>
             <div class="col-12"><label class="form-label">Zobraziť</label>
-              <select class="form-select" name="mode"><option value="results">Poradie (výsledky)</option><option value="start">Štartová listina</option></select></div>
+              <select class="form-select" name="mode"><option value="results">Výsledky po kategóriách</option><option value="start">Štartová listina</option></select></div>
+            <div class="col-12"><label class="form-label">Zoradiť družstvá v kategórii</label>
+              <select class="form-select" name="sort"><option value="start">Podľa štartového čísla</option><option value="time">Podľa výsledného času (poradie)</option><option value="flag">Podľa verdiktu</option></select></div>
             <div class="col-12"><label class="form-label">Kategória</label><select class="form-select" name="group"></select>
               <div class="form-text">„Striedať“ zobrazí postupne každú kategóriu.</div></div>
             <div class="col-6"><label class="form-label">Obnova dát (s)</label><input type="number" min="1" max="60" class="form-control" name="refresh"></div>
@@ -52,13 +54,21 @@ page_header('Live – ' . $ev['name1'], '', ['bare' => true]);
           <div class="row g-1">
             <?php foreach ([
                 'place' => 'Poradie', 'startno' => 'Štartové číslo', 'category' => 'Kategória (M · S)', 'times' => 'Časy LP / PP', 'time' => 'Výsledný čas',
-                'flag' => 'Verdikt (D, NP…)', 'league' => 'Ligové body', 'medals' => 'Medaily pre 1.–3. miesto', 'best' => 'Najlepší zostrek kategórie', 'icons' => 'Ikonky (verdikt, liga, základňa)',
-                'header' => 'Hlavička s názvom', 'clock' => 'Hodiny v hlavičke', 'ticker' => 'Spodný pás: základňa / nasleduje / posledný',
+                'flag' => 'Verdikt (D, NP…)', 'league' => 'Ligové body', 'medals' => 'Medaily pre 1.–3. miesto', 'icons' => 'Ikonky (verdikt, liga, základňa)',
+                'header' => 'Hlavička s názvom', 'clock' => 'Hodiny v hlavičke',
+                'ticker' => 'Spodný pás (celý)', 'tk_base' => '— Na základni', 'tk_next' => '— Nasleduje', 'tk_last' => '— Posledný pokus', 'best' => '— Najlepší zostrek kategórie',
             ] as $k => $lbl): ?>
               <div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="show.<?= $k ?>" id="s_<?= $k ?>"><label class="form-check-label" for="s_<?= $k ?>"><?= h($lbl) ?></label></div></div>
             <?php endforeach; ?>
             <div class="col-12 mt-2"><label class="form-label">Vlastný nadpis</label><input class="form-control" name="title" maxlength="80" placeholder="(názov udalosti)"></div>
           </div>
+        </div>
+        <div class="tab-pane fade" id="tSize">
+          <div class="form-text mb-2">Veľkosť každého údaja zvlášť (100 % = predvolené). Celkovú veľkosť písma nastavíš vo „Vzhľad“.</div>
+          <?php foreach (['startno' => 'Štartové číslo', 'place' => 'Poradie', 'team' => 'Názov družstva', 'cat' => 'Kategória', 'times' => 'Časy LP / PP', 'final' => 'Výsledný čas', 'flag' => 'Verdikt', 'pts' => 'Ligové body', 'ticker' => 'Spodný pás'] as $k => $lbl): ?>
+            <div class="mb-2"><label class="form-label d-flex justify-content-between mb-0"><span><?= h($lbl) ?></span><b class="sz-val" data-for="<?= $k ?>"></b></label>
+              <input type="range" class="form-range" min="40" max="300" step="5" name="sizes.<?= $k ?>"></div>
+          <?php endforeach; ?>
         </div>
         <div class="tab-pane fade" id="tLook">
           <label class="form-label">Téma</label>

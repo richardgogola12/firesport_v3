@@ -440,3 +440,32 @@ function best_shot(array &$g): void
     unset($r);
     $g['best_shot'] = $best === null ? null : ['time' => $best, 'holders' => $holders];
 }
+
+/**
+ * Zoradenie riadkov kategórie na zobrazenie (miesta sa nemenia):
+ *  - time  = podľa výsledného času (poradie), potom NP, D, nebežali
+ *  - flag  = podľa verdiktu (OK, NP, D…, nebežali), v rámci verdiktu podľa času, potom štartového čísla
+ *  - start = podľa štartového čísla
+ */
+function sort_rows(array $rows, string $by): array
+{
+    if ($by === 'start') {
+        usort($rows, fn($a, $b) => ((int)$a['start_no']) <=> ((int)$b['start_no']));
+    } elseif ($by === 'flag') {
+        $key = fn($r) => $r['is_pending'] ? 999 : ((int)($r['is_valid'] ?? 0) ? 0 : 1 + (int)($r['flag_sort'] ?? 0));
+        usort($rows, function ($a, $b) use ($key) {
+            $c = $key($a) <=> $key($b);
+            if ($c) return $c;
+            $ta = $a['ranked'] ? (float)$a['final_time'] : 99999; $tb = $b['ranked'] ? (float)$b['final_time'] : 99999;
+            if (abs($ta - $tb) > 0.0001) return $ta <=> $tb;
+            return ((int)$a['start_no']) <=> ((int)$b['start_no']);
+        });
+    }
+    return $rows; // 'time' = pôvodné poradie z event_results
+}
+
+/** Povolené spôsoby zoradenia */
+function sort_modes(): array
+{
+    return ['time' => ['Výsledný čas', 'stopwatch'], 'flag' => ['Verdikt', 'flag'], 'start' => ['Štartové číslo', '123']];
+}
