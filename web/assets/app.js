@@ -267,7 +267,7 @@
             { text: [{ text: r.team, bold: true }, r.note ? { text: '  ' + r.note, color: MUTED, fontSize: 7.5 } : ''] },
           ];
           if (nc) row.push({ text: r.cat, alignment: 'center' });
-          r.times.forEach(t => row.push({ text: t, alignment: 'center' }));
+          r.times.forEach((t, i) => row.push((r.best || []).includes(d.tts[i]) ? { text: t + ' *', alignment: 'center', bold: true, color: RED } : { text: t, alignment: 'center' }));
           row.push({ text: r.final, alignment: 'center', bold: true }, { text: r.flag, alignment: 'center' });
           if (hasLeague && !nc) row.push({ text: r.league ? (r.lplace ? r.lplace + '.' : '•') : '', alignment: 'center' }, { text: r.lpts, alignment: 'center', bold: true });
           body.push(row);
@@ -300,6 +300,7 @@
       d.groups.forEach(g => {
         content.push({ text: [{ text: g.name, bold: true, fontSize: 12 }, { text: '   ' + g.rows.length + ' družstiev', color: MUTED, fontSize: 8.5 }], margin: [0, 0, 0, 5] });
         content.push(table(g.rows, false));
+        if (g.best) content.push({ text: [{ text: '* Najlepší zostrek: ', bold: true, color: RED }, { text: g.best.time + ' s', bold: true }, { text: ' – ' + g.best.holders.join(', ') + (g.best.holders.length > 1 ? ' (zhoda)' : '') }], fontSize: 8.5, margin: [0, -6, 0, 12] });
       });
       if (d.nc.length) {
         content.push({ text: 'Mimo súťaž', bold: true, fontSize: 12, color: MUTED, margin: [0, 0, 0, 5] });

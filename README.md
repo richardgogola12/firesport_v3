@@ -48,6 +48,7 @@ Stiahne vetvu `main` z GitHubu, prepíše súbory (okrem `config.local.php` a `v
 - Nesúťažné pokusy sa do výsledkov nezapočítavajú (zobrazia sa „mimo súťaž“).
 - Ligové body iba pre ligové pokusy v udalosti priradenej k ligovému ročníku; poradie sa počíta len medzi ligovými. Bodovací kľúč PDHL 2026: 17, 15, 13, 12 … 1 (1.–13. miesto) – nový ročník ho dostane automaticky, dá sa upraviť v „Ligové bodovanie“. Bodovanie je **kategorizované**: v „Ligové bodovanie“ sa dá pre ročník zadať samostatný kľúč pre pohlavie a/alebo kategóriu (napr. ženy – šport). Použije sa najkonkrétnejší: pohlavie+kategória → iba pohlavie → iba kategória → „všetky“. Ligové poradie aj celková tabuľka sa počítajú vždy zvlášť v každej kategórii (muži/ženy × šport/klasika).
 - Celková liga: súčet bodov, pri rovnosti viac 1. miest, potom 2. miest, atď.
+- **Najlepší zostrek** v kategórii = najnižší jednotlivý čas LP alebo PP. Počíta sa iba z pokusov, ktoré sú súťažné, majú zaplatené štartovné a verdikt OK. Pri zhode (aj LP = PP v jednom pokuse) má zostrek viac držiteľov. Zobrazuje sa vo výsledkovej listine, v PDF a v live tabuľke (dá sa vypnúť v nastaveniach).
 
 ## Stránky
 | Stránka | Popis |

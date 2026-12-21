@@ -218,6 +218,8 @@ function event_results(int $eventId): array
         }
     }
     unset($g);
+    foreach ($groups as &$g) best_shot($g);
+    unset($g);
     uasort($groups, fn($a, $b) => strcmp($a['sort'], $b['sort']));
     return ['event' => $event, 'groups' => array_values($groups), 'non_competitive' => $nonComp];
 }
@@ -408,4 +410,33 @@ function team_stats(int $teamId, int $year = 0): array
             'cats' => array_values($cats),
         ],
     ];
+}
+
+/**
+ * Najlepší zostrek v kategórii = najnižší jednotlivý čas terča (LP alebo PP).
+ * Počíta sa iba z pokusov, ktoré sú súťažné, majú zaplatené štartovné a verdikt OK.
+ * Pri zhode má zostrek viac držiteľov (aj LP = PP v jednom pokuse).
+ * Do skupiny doplní 'best_shot' => ['time', 'holders' => [['id','team','targets'=>['LP',...]]]] alebo null
+ * a každému riadku 'best_targets' (kódy terčov s najlepším zostrekom).
+ */
+function best_shot(array &$g): void
+{
+    $codes = array_column(time_types(), 'code', 'id');
+    $ok = fn($r) => (int)$r['is_competitive'] && (int)($r['is_paid'] ?? 0) && (int)$r['is_valid'] && !$r['is_pending'];
+    $best = null;
+    foreach ($g['rows'] as $r) {
+        if (!$ok($r)) continue;
+        foreach ($r['times'] as $v) if ($v !== null && $v > 0 && ($best === null || $v < $best - 0.0005)) $best = (float)$v;
+    }
+    $holders = [];
+    foreach ($g['rows'] as &$r) {
+        $r['best_targets'] = [];
+        if ($best === null || !$ok($r)) continue;
+        foreach ($r['times'] as $ttId => $v) {
+            if ($v !== null && abs($v - $best) < 0.0005) $r['best_targets'][] = $codes[$ttId] ?? ('#' . $ttId);
+        }
+        if ($r['best_targets']) $holders[] = ['id' => (int)$r['id'], 'team' => $r['team_display'], 'targets' => $r['best_targets']];
+    }
+    unset($r);
+    $g['best_shot'] = $best === null ? null : ['time' => $best, 'holders' => $holders];
 }

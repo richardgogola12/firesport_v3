@@ -139,7 +139,7 @@ function live_default_config(): array
         'theme' => 'dark', 'radius' => 12, 'gap' => 8, 'mobileAuto' => true,
         'colors' => ['bg' => '#0f172a', 'cell' => '#1e293b', 'text' => '#ffffff', 'muted' => '#94a3b8', 'accent' => '#f59e0b', 'head1' => '#7f1d1d', 'head2' => '#b91c1c', 'place' => '#fbbf24'],
         'show' => ['place' => true, 'time' => true, 'times' => true, 'league' => true, 'flag' => true, 'category' => true, 'startno' => false,
-            'header' => true, 'clock' => true, 'ticker' => true, 'medals' => true, 'icons' => true],
+            'header' => true, 'clock' => true, 'ticker' => true, 'medals' => true, 'icons' => true, 'best' => true],
     ];
 }
 

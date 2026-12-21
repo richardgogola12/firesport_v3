@@ -320,3 +320,17 @@ a.team-link:hover { color: var(--fs); text-decoration: underline; }
 .ent-thumb { max-height: 34px; max-width: 90px; object-fit: contain; border-radius: 6px; background: #fff; }
 .img-field .img-prev { min-height: 70px; display: flex; align-items: center; justify-content: center; border: 1px dashed #cbd5e1; border-radius: 12px; padding: .5rem; margin-bottom: .5rem; background: #f8fafc; }
 .img-field .img-prev img { max-height: 120px; max-width: 100%; object-fit: contain; }
+
+/* ---------- Najlepší zostrek ---------- */
+.best-shot { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; margin: .1rem 0 .7rem; padding: .45rem .7rem; border-radius: 12px; background: linear-gradient(100deg, #fff7e0, #fff); border: 1px solid #fde3a0; font-size: .88rem; }
+.best-shot .bs-ico { width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: #f59e0b; color: #fff; flex: 0 0 26px; }
+.best-shot .bs-lbl { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; color: #92400e; }
+.best-shot .bs-time { font-weight: 800; font-size: 1.05rem; font-variant-numeric: tabular-nums; color: #0f172a; }
+.best-shot .bs-holders { display: inline-flex; flex-wrap: wrap; gap: .3rem; }
+.best-shot .bs-h { background: #fff; border: 1px solid #fde3a0; border-radius: 999px; padding: .05rem .55rem; font-weight: 600; }
+.best-shot .bs-h small { color: #b45309; font-weight: 700; }
+.best-shot .bs-tie { font-size: .7rem; font-weight: 700; text-transform: uppercase; color: #fff; background: #b45309; border-radius: 999px; padding: .05rem .5rem; }
+.best-shot-cell { display: inline-flex; align-items: center; gap: .15rem; background: #fef3c7; color: #92400e; font-weight: 800; border-radius: 6px; padding: 0 .3rem; }
+.best-shot-cell i, .best-shot-txt i { color: #f59e0b; font-size: .85em; }
+.best-shot-txt { color: #92400e; font-weight: 700; }
+@media print { .best-shot { background: none; border-color: #999; } .best-shot-cell { background: none; } }

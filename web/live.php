@@ -14,6 +14,7 @@ page_header('Live – ' . $ev['name1'], '', ['bare' => true]);
     <div class="lv-grp" id="lvGroup"></div>
     <div class="lv-clock" id="lvClock"></div>
   </header>
+  <div class="lv-best" id="lvBest" style="display:none"></div>
   <div class="lv-grid" id="grid"></div>
   <footer class="lv-ticker" id="lvTicker"></footer>
 </div>
@@ -51,7 +52,7 @@ page_header('Live – ' . $ev['name1'], '', ['bare' => true]);
           <div class="row g-1">
             <?php foreach ([
                 'place' => 'Poradie', 'startno' => 'Štartové číslo', 'category' => 'Kategória (M · S)', 'times' => 'Časy LP / PP', 'time' => 'Výsledný čas',
-                'flag' => 'Verdikt (D, NP…)', 'league' => 'Ligové body', 'medals' => 'Medaily pre 1.–3. miesto', 'icons' => 'Ikonky (verdikt, liga, základňa)',
+                'flag' => 'Verdikt (D, NP…)', 'league' => 'Ligové body', 'medals' => 'Medaily pre 1.–3. miesto', 'best' => 'Najlepší zostrek kategórie', 'icons' => 'Ikonky (verdikt, liga, základňa)',
                 'header' => 'Hlavička s názvom', 'clock' => 'Hodiny v hlavičke', 'ticker' => 'Spodný pás: základňa / nasleduje / posledný',
             ] as $k => $lbl): ?>
               <div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="show.<?= $k ?>" id="s_<?= $k ?>"><label class="form-check-label" for="s_<?= $k ?>"><?= h($lbl) ?></label></div></div>

@@ -9,6 +9,15 @@ $hasLeague = (bool)$ev['league_season_id'];
 $filter = (string)($_GET['g'] ?? '');
 page_header('Výsledky – ' . $ev['name1'], 'events');
 
+/** Pás „Najlepší zostrek“ nad tabuľkou kategórie (pri zhode viac držiteľov) */
+function best_shot_html(?array $b): void
+{
+    if (!$b) return;
+    echo '<div class="best-shot"><span class="bs-ico"><i class="bi bi-lightning-charge-fill"></i></span><span class="bs-lbl">Najlepší zostrek</span><span class="bs-time">' . h(fmt_time($b['time'])) . ' s</span><span class="bs-holders">';
+    echo implode('', array_map(fn($x) => '<span class="bs-h">' . h($x['team']) . ' <small>' . h(implode(' = ', $x['targets'])) . '</small></span>', $b['holders']));
+    echo '</span>' . (count($b['holders']) > 1 ? '<span class="bs-tie">zhoda</span>' : '') . '</div>';
+}
+
 function res_table(array $rows, array $tts, bool $hasLeague, bool $nonComp = false): void
 {
     ?>
@@ -28,9 +37,11 @@ function res_table(array $rows, array $tts, bool $hasLeague, bool $nonComp = fal
         <tr>
           <td class="text-center"><?= $nonComp ? (int)$r['start_no'] : ($r['place'] ? '<span class="place-badge place-' . (int)$r['place'] . '">' . (int)$r['place'] . '</span>' : '') ?></td>
           <td class="fw-semibold"><?= $r['team_id'] ? '<a class="team-link" href="team.php?id=' . (int)$r['team_id'] . '">' . h($r['team_display']) . '</a>' : h($r['team_display']) ?><?php if ($r['note']): ?> <small class="text-muted">(<?= h($r['note']) ?>)</small><?php endif; ?>
-            <div class="d-sm-none small text-muted fw-normal tabular"><?= h(implode(' · ', array_map(fn($tt) => $tt['code'] . ' ' . fmt_time($r['times'][$tt['id']] ?? null), $tts))) ?></div></td>
+            <div class="d-sm-none small text-muted fw-normal tabular"><?= implode(' · ', array_map(fn($tt) => in_array($tt['code'], $r['best_targets'] ?? [], true)
+                ? '<span class="best-shot-txt"><i class="bi bi-lightning-charge-fill"></i>' . h($tt['code'] . ' ' . fmt_time($r['times'][$tt['id']] ?? null)) . '</span>'
+                : h($tt['code'] . ' ' . fmt_time($r['times'][$tt['id']] ?? null)), $tts)) ?></div></td>
           <?php if ($nonComp): ?><td><?= h(($r['sex_code'] ?? '') . ' ' . ($r['categ_code'] ?? '')) ?></td><?php endif; ?>
-          <?php foreach ($tts as $tt): ?><td class="text-end time-cell d-none d-sm-table-cell"><?= h(fmt_time($r['times'][$tt['id']] ?? null)) ?></td><?php endforeach; ?>
+          <?php foreach ($tts as $tt): $isBest = in_array($tt['code'], $r['best_targets'] ?? [], true); ?><td class="text-end time-cell d-none d-sm-table-cell"><?= $isBest ? '<span class="best-shot-cell" title="Najlepší zostrek v kategórii"><i class="bi bi-lightning-charge-fill"></i>' . h(fmt_time($r['times'][$tt['id']] ?? null)) . '</span>' : h(fmt_time($r['times'][$tt['id']] ?? null)) ?></td><?php endforeach; ?>
           <td class="text-end final-time"><?= $r['ranked'] ? h(fmt_time($r['final_time'])) : '' ?></td>
           <td class="text-center"><?php if ($r['flag_code']): ?><span class="badge text-bg-<?= h($r['flag_color']) ?>" title="<?= h($r['flag_name']) ?>"><?= h($r['flag_code']) ?></span><?php endif; ?></td>
           <?php if ($hasLeague && !$nonComp): ?>
@@ -86,6 +97,7 @@ if ($baseRow): ?>
   <div class="card shadow-sm mb-3 results-group">
     <div class="card-body p-2 p-sm-3">
       <div class="group-title"><span class="dot"></span><?= h($g['sex_name']) ?> · <?= h($g['categ_name']) ?><span class="badge text-bg-light ms-auto"><?= count($g['rows']) ?> družstiev</span></div>
+      <?php best_shot_html($g['best_shot'] ?? null); ?>
       <?php res_table($g['rows'], $tts, $hasLeague); ?>
     </div>
   </div>
@@ -118,7 +130,7 @@ $pdfRow = function (array $r, bool $nc) use ($tts) {
         'place' => $nc ? null : $r['place'], 'no' => (int)$r['start_no'], 'team' => $r['team_display'], 'note' => (string)$r['note'],
         'cat' => trim(($r['sex_code'] ?? '') . ' ' . ($r['categ_code'] ?? '')),
         'times' => array_map(fn($tt) => fmt_time($r['times'][$tt['id']] ?? null), $tts),
-        'final' => $r['ranked'] ? fmt_time($r['final_time']) : '', 'flag' => (string)$r['flag_code'],
+        'final' => $r['ranked'] ? fmt_time($r['final_time']) : '', 'flag' => (string)$r['flag_code'], 'best' => $r['best_targets'] ?? [],
         'league' => (int)$r['is_league'], 'lplace' => $r['league_place'] ?? null,
         'lpts' => isset($r['league_points']) && $r['league_place'] ? rtrim(rtrim(number_format((float)$r['league_points'], 2, ',', ''), '0'), ',') : '',
     ];
@@ -129,7 +141,8 @@ $pdf = [
     'date' => date('j. n. Y', strtotime($ev['event_date'])), 'place' => (string)$ev['place'],
     'league' => $hasLeague ? $ev['league_name'] . ' ' . $ev['season_year'] : '', 'logo' => $logo,
     'tts' => array_column($tts, 'code'),
-    'groups' => array_values(array_map(fn($g) => ['name' => $g['sex_name'] . ' – ' . $g['categ_name'], 'rows' => array_map(fn($r) => $pdfRow($r, false), $g['rows'])],
+    'groups' => array_values(array_map(fn($g) => ['name' => $g['sex_name'] . ' – ' . $g['categ_name'], 'rows' => array_map(fn($r) => $pdfRow($r, false), $g['rows']),
+        'best' => $g['best_shot'] ? ['time' => fmt_time($g['best_shot']['time']), 'holders' => array_map(fn($x) => $x['team'] . ' (' . implode(' = ', $x['targets']) . ')', $g['best_shot']['holders'])] : null],
         array_filter($res['groups'], fn($g) => $filter === '' || $filter === $g['key']))),
     'nc' => $filter === '' ? array_map(fn($r) => $pdfRow($r, true), $res['non_competitive']) : [],
     'file' => 'vysledky-' . $ev['event_date'] . '-' . $id . '.pdf',
