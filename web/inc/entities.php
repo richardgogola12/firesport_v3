@@ -129,6 +129,7 @@ function entities(): array
             'before_delete' => function (int $id) {
                 q('DELETE at FROM ' . t('attempt_times') . ' at JOIN ' . t('attempts') . ' a ON a.id=at.attempt_id WHERE a.event_id=?', [$id]);
                 q('DELETE FROM ' . t('attempts') . ' WHERE event_id=?', [$id]);
+                try { q('DELETE FROM ' . t('event_editors') . ' WHERE event_id=?', [$id]); } catch (Throwable $e) { }
             },
         ],
     ];
@@ -252,6 +253,7 @@ function entity_save(array $e, ?int $id, array $input, bool $partial = false): i
         $v = entity_cast($f, $input[$k]);
         if ($f['type'] === 'password') {
             if ($v === '') continue;
+            if (strlen($v) < 8) throw new RuntimeException('Heslo musí mať aspoň 8 znakov.');
             $data[$f['column']] = password_hash($v, PASSWORD_DEFAULT);
             continue;
         }

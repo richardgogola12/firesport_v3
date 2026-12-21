@@ -170,7 +170,8 @@
     if (v === null || v === undefined) return '';
     const s = String(v);
     if (s.indexOf('<') < 0) return s;
-    const d = document.createElement('div'); d.innerHTML = s;
+    // DOMParser vytvorí neaktívny dokument – nespustí skripty ani nenačíta obrázky (ochrana pred XSS v exporte)
+    const d = new DOMParser().parseFromString('<div>' + s + '</div>', 'text/html').body;
     if (!d.textContent.trim()) {
       if (d.querySelector('.bi-check-circle-fill,.bi-check-square-fill,.bi-trophy-fill')) return 'áno';
       if (d.querySelector('.bi-circle,.bi-square,.bi-dash')) return 'nie';

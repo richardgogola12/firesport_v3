@@ -245,10 +245,24 @@ function rate_hit(string $kind, string $username = ''): void
     }
 }
 
+/** POST musí prísť z tejto istej stránky (Origin, prípadne Referer) – ochrana proti CSRF aj pri verejných akciách */
+function same_origin_request(): bool
+{
+    $src = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
+    if ($src === '' || $src === 'null') $src = (string)($_SERVER['HTTP_REFERER'] ?? '');
+    if ($src === '') return true; // staré prehliadače / nástroje bez hlavičiek – chráni CSRF token
+    $host = strtolower((string)parse_url($src, PHP_URL_HOST));
+    $port = parse_url($src, PHP_URL_PORT);
+    $own = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+    $allowed = [$own, strtolower((string)parse_url(base_url(), PHP_URL_HOST))];
+    return in_array($host . ($port ? ':' . $port : ''), $allowed, true) || in_array($host, $allowed, true);
+}
+
 function rate_clear(string $kind, string $username): void
 {
     try {
-        q('DELETE FROM ' . t('login_attempts') . ' WHERE kind=? AND (username=? OR ip=?)', [$kind, $username, client_ip()]);
+        // mazať iba podľa mena – úspešné prihlásenie do vlastného účtu nesmie vynulovať limit pre IP
+        q('DELETE FROM ' . t('login_attempts') . ' WHERE kind=? AND username=?', [$kind, $username]);
     } catch (Throwable $e) {
     }
 }
@@ -260,6 +274,8 @@ function send_security_headers(bool $allowFraming = false): void
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: same-origin');
     header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+    header('Cross-Origin-Opener-Policy: same-origin');
+    header('X-Permitted-Cross-Domain-Policies: none');
     $fa = $allowFraming ? '*' : "'self'";
     if (!$allowFraming) header('X-Frame-Options: SAMEORIGIN');
     header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors $fa");

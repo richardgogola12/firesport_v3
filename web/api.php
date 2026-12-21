@@ -39,7 +39,16 @@ function inp(string $k, $d = null)
     return $IN[$k] ?? $d;
 }
 
-if (!in_array($action, $public, true) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+// iba čítanie – smú ísť cez GET (nič nemenia)
+$readOnly = ['me', 'version', 'results', 'live', 'overlay', 'league', 'events_public', 'wa_login_options',
+    'entity_def', 'entity_list', 'lookups', 'attempts', 'event_editors', 'event_editor_candidates', 'event_history',
+    'audit_list', 'db_backup_list', 'my_credentials', 'update_check', 'wa_reg_options'];
+$isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
+// všetko, čo niečo mení, musí prísť ako POST (inak by stačil podvrhnutý odkaz – CSRF)
+if (!in_array($action, $readOnly, true) && !$isPost) json_err('Táto akcia vyžaduje POST.', 405);
+// POST z cudzej stránky odmietneme (kontrola Origin / Referer)
+if ($isPost && !same_origin_request()) json_err('Požiadavka z cudzej stránky bola zablokovaná.', 403);
+if (!in_array($action, $public, true) && $isPost) {
     $tok = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? inp('_csrf', '');
     if (!current_user()) json_err('Nie si prihlásený.', 401);
     if (!hash_equals(csrf_token(), (string)$tok)) json_err('Neplatný bezpečnostný token, obnov stránku.', 419);
@@ -249,8 +258,10 @@ try {
             $u = need_login();
             $row = q('SELECT password_hash FROM ' . t('users') . ' WHERE id=?', [$u['id']])->fetch();
             if (!password_verify((string)inp('old'), $row['password_hash'])) json_err('Staré heslo nesedí.');
-            if (strlen((string)inp('new')) < 6) json_err('Nové heslo musí mať aspoň 6 znakov.');
+            if (strlen((string)inp('new')) < 8) json_err('Nové heslo musí mať aspoň 8 znakov.');
             q('UPDATE ' . t('users') . ' SET password_hash=? WHERE id=?', [password_hash((string)inp('new'), PASSWORD_DEFAULT), $u['id']]);
+            session_regenerate_id(true);
+            audit('password', 'user', (int)$u['id'], null, null, null, 'Zmena hesla');
             json_out(['ok' => true]);
 
         /* ---------------- GENERICKÝ CRUD ---------------- */
@@ -427,8 +438,15 @@ try {
             $u = need_login();
             $eid = (int)inp('event_id');
             need_event_owner($eid);
-            $teamIds = array_filter(array_map('intval', (array)inp('team_ids', [])));
+            $teamIds = array_values(array_unique(array_filter(array_map('intval', (array)inp('team_ids', [])))));
             if (!$teamIds) json_err('Vyber aspoň jedno družstvo.');
+            if (count($teamIds) > 300) json_err('Naraz najviac 300 družstiev.');
+            $known = array_map('intval', q('SELECT id FROM ' . t('teams') . ' WHERE id IN (' . implode(',', $teamIds) . ')')->fetchAll(PDO::FETCH_COLUMN));
+            if (count($known) !== count($teamIds)) json_err('Neplatné družstvo.');
+            foreach (['categ_type_id' => 'categ_types', 'sex_type_id' => 'sex_types'] as $fk => $tbl) {
+                $v = (int)inp($fk);
+                if ($v && !q('SELECT id FROM ' . t($tbl) . ' WHERE id=?', [$v])->fetchColumn()) json_err('Neplatná hodnota.');
+            }
             $order = (int)q('SELECT COALESCE(MAX(sort_order),0) FROM ' . t('attempts') . ' WHERE event_id=?', [$eid])->fetchColumn();
             $flag = default_flag_id();
             foreach ($teamIds as $tid) {
@@ -480,9 +498,18 @@ try {
             $eid = (int)inp('event_id');
             if (!is_event_owner($eid)) json_err('Zapisovateľov môže spravovať iba autor udalosti.', 403);
             $owner = (int)q('SELECT created_by FROM ' . t('events') . ' WHERE id=?', [$eid])->fetchColumn();
-            json_out(['ok' => true, 'data' => q('SELECT u.id, u.username, u.name FROM ' . t('users') . ' u
-                WHERE u.active=1 AND u.id<>? AND u.id NOT IN (SELECT user_id FROM ' . t('event_editors') . ' WHERE event_id=?)
-                ORDER BY COALESCE(NULLIF(u.name, ""), u.username)', [$owner, $eid])->fetchAll()]);
+            $term = mb_substr(trim((string)inp('q', '')), 0, 40);
+            $base = 'SELECT u.id, u.username, u.name FROM ' . t('users') . ' u WHERE u.active=1 AND u.id<>? AND u.id NOT IN (SELECT user_id FROM ' . t('event_editors') . ' WHERE event_id=?)';
+            if (mb_strlen($term) >= 2) {
+                // vyhľadávanie podľa mena / prihlasovacieho mena (max. 10 výsledkov – zoznam všetkých účtov sa nevydáva)
+                $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term) . '%';
+                $rows = q($base . ' AND (u.username LIKE ? OR u.name LIKE ?) ORDER BY COALESCE(NULLIF(u.name, ""), u.username) LIMIT 10', [$owner, $eid, $like, $like])->fetchAll();
+            } else {
+                // bez hľadania: ponúkni ľudí, ktorí už boli zapisovateľmi v mojich udalostiach
+                $rows = q($base . ' AND u.id IN (SELECT ee.user_id FROM ' . t('event_editors') . ' ee JOIN ' . t('events') . ' e ON e.id=ee.event_id WHERE e.created_by=?)
+                    ORDER BY COALESCE(NULLIF(u.name, ""), u.username) LIMIT 20', [$owner, $eid, $owner])->fetchAll();
+            }
+            json_out(['ok' => true, 'data' => $rows]);
 
         case 'event_editor_add':
         case 'event_editor_remove':

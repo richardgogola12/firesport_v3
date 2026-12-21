@@ -1,6 +1,14 @@
 <?php
 // Diagnostika servera – po vyriešení problému môžeš súbor zmazať.
 header('Content-Type: text/plain; charset=utf-8');
+header('X-Content-Type-Options: nosniff');
+header('Cache-Control: no-store');
+// Po inštalácii je diagnostika dostupná iba s kľúčom z config.local.php (update.cron_key): check.php?key=...
+if (is_file(__DIR__ . '/config.local.php')) {
+    $lc = @include __DIR__ . '/config.local.php';
+    $ck = is_array($lc) ? (string)($lc['update']['cron_key'] ?? '') : '';
+    if ($ck === '' || !hash_equals($ck, (string)($_GET['key'] ?? ''))) { http_response_code(403); exit("Diagnostika je dostupná iba s kľúčom: check.php?key=<update.cron_key z config.local.php>\n"); }
+}
 ini_set('display_errors', '1');
 error_reporting(E_ALL);
 echo "PHP verzia: " . PHP_VERSION . "\n";

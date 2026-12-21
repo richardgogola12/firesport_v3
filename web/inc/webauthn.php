@@ -177,6 +177,8 @@ function wa_parse_auth_data(string $ad): array
     ];
     if (!hash_equals(hash('sha256', wa_rp_id(), true), $r['rpIdHash'])) throw new RuntimeException('Nesprávne RP ID');
     if (!($r['flags'] & 0x01)) throw new RuntimeException('Používateľ nebol prítomný');
+    // odtlačok prsta / PIN zariadenia musí byť naozaj overený (UV), nie iba dotyk kľúča
+    if (!($r['flags'] & 0x04)) throw new RuntimeException('Zariadenie neoverilo používateľa (odtlačok prsta / PIN).');
     if ($r['flags'] & 0x40) { // attested credential data
         $credLen = unpack('n', substr($ad, 53, 2))[1];
         $r['credentialId'] = substr($ad, 55, $credLen);

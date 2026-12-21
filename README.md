@@ -36,6 +36,11 @@ Stiahne vetvu `main` z GitHubu, prepíše súbory (okrem `config.local.php` a `v
 - CSRF token pre všetky zmeny, session cookie `HttpOnly` + `SameSite=Lax` + `Secure` na HTTPS.
 - Obmedzenie pokusov o prihlásenie (6 na meno / 20 na IP za 15 min) a registrácií (5 za hodinu z IP), pasca na roboty.
 - Bezpečnostné hlavičky (CSP, X-Frame-Options, nosniff, HSTS), validácia vstupov a cudzích kľúčov.
+- Akcie, ktoré niečo menia, prijíma API iba ako POST s CSRF tokenom; POST z cudzej stránky (Origin/Referer) sa odmietne – aj pri prihlásení a registrácii.
+- Heslá min. 8 znakov, prihlásenie odtlačkom vyžaduje overenie používateľa na zariadení (UV).
+- Ponuka zapisovateľov nevydáva zoznam všetkých účtov: bez písania iba doterajší zapisovatelia autora, inak hľadanie od 2 znakov (max. 10).
+- Logo ligy: iba PNG/JPG/WebP ako overený obrázok (nie SVG), max. ~700 kB.
+- `check.php` (diagnostika) po inštalácii funguje iba s kľúčom `?key=<update.cron_key>`; inštalátor nezobrazuje detaily chýb databázy.
 
 ## História zmien a záloha
 - Každá zmena pokusov, udalostí a číselníkov sa zapisuje do histórie (kto, kedy, IP, čo sa zmenilo pred → po). Pri udalosti tlačidlo „História“, celková história: Administrácia → História zmien (`audit.php`).

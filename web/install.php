@@ -14,7 +14,8 @@ if ($cfgExists) {
             exit;
         }
     } catch (Throwable $e) {
-        $err = 'Nepodarilo sa pripojiť k databáze: ' . $e->getMessage();
+        error_log('[firesport_v3] install: ' . $e->getMessage());
+        $err = 'Nepodarilo sa pripojiť k databáze. Skontroluj údaje v config.local.php (podrobnosti sú v logu servera).';
     }
 }
 
@@ -44,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$hasAdmin) {
             $un = trim($_POST['admin_user'] ?? '');
             $pw = (string)($_POST['admin_pass'] ?? '');
-            if ($un === '' || strlen($pw) < 6) throw new RuntimeException('Zadaj meno administrátora a heslo (min. 6 znakov).');
+            if (!preg_match('/^[A-Za-z0-9._-]{3,32}$/', $un) || strlen($pw) < 8) throw new RuntimeException('Zadaj meno administrátora (3–32 znakov) a heslo (min. 8 znakov).');
             q('INSERT INTO ' . t('users') . " (username, password_hash, name, role) VALUES (?,?,?,'admin')", [$un, password_hash($pw, PASSWORD_DEFAULT), trim($_POST['admin_name'] ?? '') ?: $un]);
         }
         if (!empty($_POST['demo']) && !(int)q('SELECT COUNT(*) FROM ' . t('teams'))->fetchColumn()) {
@@ -52,6 +53,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $msg = 'Inštalácia hotová (migrácie: ' . (implode(', ', $done) ?: 'žiadne nové') . '). <a href="login.php">Prihlásiť sa</a>';
         $cfgExists = true;
+    } catch (PDOException $e) {
+        error_log('[firesport_v3] install: ' . $e->getMessage());
+        $err = 'Chyba databázy – skontroluj prístupové údaje (podrobnosti sú v logu servera).';
     } catch (Throwable $e) {
         $err = $e->getMessage();
     }
@@ -82,7 +86,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <h5>Administrátor</h5>
     <div class="row g-2 mb-3">
       <div class="col-6"><label class="form-label">Prihlasovacie meno</label><input class="form-control" name="admin_user" value="admin" required></div>
-      <div class="col-6"><label class="form-label">Heslo</label><input class="form-control" type="password" name="admin_pass" minlength="6" required></div>
+      <div class="col-6"><label class="form-label">Heslo</label><input class="form-control" type="password" name="admin_pass" minlength="8" required></div>
       <div class="col-12"><label class="form-label">Meno</label><input class="form-control" name="admin_name"></div>
     </div>
     <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="demo" id="demo" checked><label class="form-check-label" for="demo">Vložiť družstvá DHZ Imeľ a DHZ Nesvady</label></div>

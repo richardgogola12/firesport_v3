@@ -23,7 +23,7 @@ page_hero($me['name'] ?: $me['username'], '@' . h($me['username']) . ' · ' . ($
       <h5><i class="bi bi-key"></i> Zmena hesla</h5>
       <form id="pwForm">
         <div class="mb-2"><label class="form-label">Staré heslo</label><input type="password" class="form-control" name="old" autocomplete="current-password" required></div>
-        <div class="mb-3"><label class="form-label">Nové heslo</label><input type="password" class="form-control" name="new" autocomplete="new-password" minlength="6" required></div>
+        <div class="mb-3"><label class="form-label">Nové heslo</label><input type="password" class="form-control" name="new" autocomplete="new-password" minlength="8" required></div>
         <button class="btn btn-fs">Zmeniť heslo</button>
       </form>
     </div></div>

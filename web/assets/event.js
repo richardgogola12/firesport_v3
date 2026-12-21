@@ -90,19 +90,23 @@ window.FSEvent = (function () {
       return $(`<span class="d-flex align-items-center gap-2">${FS.accountAvatar(o.u)}<span class="lh-sm"><b class="d-block"></b><small class="text-muted"></small></span></span>`)
         .find('b').text(o.u.name || o.u.username).end().find('small').text('@' + o.u.username).end();
     };
+    // ponuka zapisovateľov: bez písania ľudia, ktorí už u teba zapisovali; po 2 znakoch hľadanie medzi používateľmi
     const loadCandidates = async () => {
-      const c = await FS.api('event_editor_candidates', { event_id: EV.id }, 'GET');
       if ($sel.data('select2')) $sel.select2('destroy');
       $sel.empty().append('<option value=""></option>');
-      c.data.forEach(u => $sel.append(new Option((u.name || u.username) + ' @' + u.username, u.id)));
       FS.select2($sel, {
-        dropdownParent: $m, placeholder: c.data.length ? 'Vyber alebo vyhľadaj používateľa…' : 'Žiadni ďalší používatelia',
-        data: [], templateResult: (o) => fmtUser(Object.assign(o, { u: c.data.find(x => String(x.id) === String(o.id)) })),
-        templateSelection: (o) => fmtUser(Object.assign(o, { u: c.data.find(x => String(x.id) === String(o.id)) })),
+        dropdownParent: $m, placeholder: 'Vyber alebo napíš meno používateľa…',
+        language: { noResults: () => 'Nič sa nenašlo – napíš aspoň 2 znaky mena', searching: () => 'Hľadám…' },
+        ajax: {
+          delay: 250,
+          transport: (params, ok, fail) => { FS.api('event_editor_candidates', { event_id: EV.id, q: params.data.q || '' }, 'GET').then(ok).catch(fail); return { abort() {} }; },
+          processResults: (r) => ({ results: r.data.map(u => ({ id: u.id, text: (u.name || u.username) + ' @' + u.username, u })) }),
+        },
+        templateResult: fmtUser, templateSelection: fmtUser,
       });
     };
     const load = async () => {
-      loadCandidates().catch(FS.err);
+      loadCandidates();
       const r = await FS.api('event_editors', { event_id: EV.id }, 'GET');
       const $l = $m.find('#edList').empty();
       if (!r.data.length) $l.html('<div class="text-muted small text-center py-3">Zatiaľ žiadni zapisovatelia</div>');
