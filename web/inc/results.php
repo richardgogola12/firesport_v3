@@ -306,13 +306,14 @@ function default_points_key(): array
 /** Ďalší pokus po základni (prvý N/A podľa poradia po aktuálnom) */
 function next_attempts(array $attempts, ?int $baseId, int $count = 3): array
 {
+    // pokusy, ktoré ešte nebežali, v štartovom poradí za základňou; keď sa dôjde na koniec listiny,
+    // pokračuje sa od začiatku (vynechané / presunuté družstvá). Základňa mimo listiny = od začiatku.
+    $idx = null;
+    foreach (array_values($attempts) as $i => $a) if ($baseId !== null && (int)$a['id'] === $baseId) { $idx = $i; break; }
+    $list = array_values($attempts);
+    if ($idx !== null) $list = array_merge(array_slice($list, $idx + 1), array_slice($list, 0, $idx));
     $out = [];
-    $after = $baseId === null;
-    foreach ($attempts as $a) {
-        if (!$after) {
-            if ((int)$a['id'] === $baseId) $after = true;
-            continue;
-        }
+    foreach ($list as $a) {
         if ($a['is_pending'] && (int)$a['id'] !== $baseId) $out[] = $a;
         if (count($out) >= $count) break;
     }

@@ -105,3 +105,19 @@ body.bare:has(.lv.mobile) { overflow: auto; }
 .lv-ticker .tk-h { white-space: nowrap; }
 .lv-ticker .tk-h + .tk-h::before { content: '·'; margin: 0 .45em; opacity: .6; }
 .lv.mobile .lv-ticker .tk-best { flex-wrap: wrap; white-space: normal; }
+
+/* štvorček: horný riadok ani názov sa nesmú zmenšiť pod obsah (inak sa číslo prekrýva s názvom) */
+.lv-cell > .lv-top, .lv-cell > .lv-name, .lv-cell > .lv-times { flex-shrink: 0; }
+
+/* indikátor strán */
+.lv-ticker .tk-page { margin-left: auto; }
+.lv-pager { display: inline-flex; align-items: center; gap: .35em; padding: .25em .6em; border-radius: 999px; background: rgba(255,255,255,.08); }
+.lv-pager .seg { position: relative; width: 1.6em; height: .38em; border-radius: 999px; background: rgba(255,255,255,.22); overflow: hidden; }
+.lv-pager .seg.done { background: rgba(255,255,255,.55); }
+.lv-pager .seg.on { background: rgba(255,255,255,.22); width: 2.6em; }
+.lv-pager .seg.on:not(:has(i)) { background: var(--lv-accent); }
+.lv-pager .seg i { position: absolute; inset: 0; background: var(--lv-accent); transform-origin: left; transform: scaleX(0); animation: lvpager linear forwards; }
+@keyframes lvpager { to { transform: scaleX(1); } }
+.lv-pager .num { font-weight: 800; font-variant-numeric: tabular-nums; font-size: .85em; margin-left: .2em; color: var(--lv-text); }
+.lv-pager .num small { font-size: .8em; color: var(--lv-muted); font-weight: 600; }
+.lv-page .lv-pager { font-size: 1.6vh; background: rgba(0,0,0,.35); }

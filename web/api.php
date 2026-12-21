@@ -616,7 +616,9 @@ try {
             }
             $times = [];
             foreach (time_types() as $tt) if (array_key_exists('time_' . $tt['id'], $d)) $times[$tt['id']] = $d['time_' . $tt['id']];
-            if ($times) { save_times($id, $times, !isset($d['flag_type_id']) || $d['flag_type_id'] === ''); touch_last($eid, $id); }
+            if ($times) save_times($id, $times, !isset($d['flag_type_id']) || $d['flag_type_id'] === '');
+            // „posledný pokus“ v live: zapísané časy alebo zmenený verdikt (napr. NP bez časov)
+            if ($times || ($before && isset($fields['flag_type_id']) && (int)$fields['flag_type_id'] !== (int)($a['flag_type_id'] ?? 0))) touch_last($eid, $id);
             $after = snap($id);
             audit($before ? 'update' : 'create', 'attempt', $id, $eid, $before, $after, 'Pokus: ' . ($after['družstvo'] ?? ''));
             json_out(['ok' => true, 'id' => $id]);

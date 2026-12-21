@@ -9,7 +9,7 @@ window.FSLive = (function () {
     green: { bg: '#052e16', cell: '#14532d', text: '#ffffff', muted: '#86efac', accent: '#facc15', head1: '#14532d', head2: '#16a34a', place: '#fde047' },
   };
   const FLAG_ICON = { OK: 'check-circle-fill', D: 'x-octagon-fill', NP: 'exclamation-triangle-fill', 'N/A': 'hourglass-split' };
-  let curPage = null, P, data = null, serverCfg = null, cfg = null, page = 0, pages = [], lastStamp = '', rotTimer = null, refTimer = null, flags = [];
+  let curPage = null, P, data = null, serverCfg = null, cfg = null, page = 0, pages = [], lastStamp = '', rotTimer = null, refTimer = null, flags = [], pageStart = Date.now();
   const qs = new URLSearchParams(location.search);
   const esc = FS.esc, ft = FS.fmtTime;
 
@@ -130,6 +130,20 @@ window.FSLive = (function () {
       <div class="lv-times"><div>${times}</div><div>${right}</div></div></div>`;
   }
 
+  // dlhý názov (2 riadky) sa nesmie skracovať ani prekrývať – štvorček, ktorý sa nezmestí, zmenší písmo (najviac na 65 %)
+  function fitCells(grid) {
+    const base = (cfg.font || 100) / 100, cells = [...grid.querySelectorAll('.lv-cell:not(.empty)')];
+    let min = 1;
+    cells.forEach(c => {
+      let f = 1;
+      c.style.removeProperty('--fs');
+      while (c.scrollHeight > c.clientHeight + 1 && f > 0.66) { f -= 0.05; c.style.setProperty('--fs', (base * f).toFixed(3)); }
+      min = Math.min(min, f);
+    });
+    // všetky štvorčeky rovnako veľkým písmom (vyzerá to jednotne)
+    cells.forEach(c => { if (min < 1) c.style.setProperty('--fs', (base * min).toFixed(3)); else c.style.removeProperty('--fs'); });
+  }
+
   function render() {
     const mobile = isMobile();
     const lv = document.getElementById('lv');
@@ -149,12 +163,22 @@ window.FSLive = (function () {
       for (let i = pg.items.length; i < per; i++) html += '<div class="lv-cell empty"></div>';
     }
     grid.innerHTML = html;
+    // až po vykreslení spodného pásu (mení výšku mriežky) a po načítaní písma
+    if (!mobile) { requestAnimationFrame(() => fitCells(grid)); if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => fitCells(grid)); }
     document.getElementById('lvTitle').textContent = cfg.title || data.event.name1;
     document.getElementById('lvSub').textContent = [data.event.name2, data.event.league].filter(Boolean).join(' · ');
     document.getElementById('lvGroup').textContent = pg.title;
     curPage = pg;
-    const pageTxt = pages.length > 1 ? `strana ${page + 1}/${pages.length}` : '';
-    document.getElementById('lvPage').textContent = cfg.show.ticker ? '' : pageTxt;
+    // indikátor strán: segment za každú stranu, aktívny sa plní do ďalšieho prepnutia (pri obnove dát nezačína odznova)
+    let pageTxt = '';
+    if (pages.length > 1) {
+      const dur = Math.max(3, cfg.rotate || 10), el = Math.min(dur, (Date.now() - pageStart) / 1000);
+      const auto = !isMobile();
+      pageTxt = `<span class="lv-pager" title="Strana ${page + 1} z ${pages.length}">` + pages.map((pp, i) =>
+        `<span class="seg${i < page ? ' done' : ''}${i === page ? ' on' : ''}">${i === page && auto ? `<i style="animation-duration:${dur}s;animation-delay:-${el.toFixed(2)}s"></i>` : ''}</span>`).join('') +
+        `<span class="num">${page + 1}<small>/${pages.length}</small></span></span>`;
+    }
+    document.getElementById('lvPage').innerHTML = cfg.show.ticker ? '' : pageTxt;
     renderTicker(pageTxt);
   }
 
@@ -181,14 +205,15 @@ window.FSLive = (function () {
       });
     }
     if (!parts.length) parts.push('<span class="tk" style="opacity:.5">Čakáme na štart…</span>');
-    if (pageTxt) parts.push(`<span class="tk ms-auto" style="opacity:.6;font-size:.8em">${pageTxt}</span>`);
+    if (pageTxt) parts.push(`<span class="tk tk-page">${pageTxt}</span>`);
     document.getElementById('lvTicker').innerHTML = parts.join('');
   }
 
   function restartTimers() {
     clearInterval(rotTimer); clearInterval(refTimer);
     refTimer = setInterval(load, Math.max(1, cfg.refresh || 3) * 1000);
-    rotTimer = setInterval(() => { if (pages.length > 1 && !isMobile()) { page = (page + 1) % pages.length; render(); } }, Math.max(3, cfg.rotate || 10) * 1000);
+    pageStart = Date.now();
+    rotTimer = setInterval(() => { if (pages.length > 1 && !isMobile()) { page = (page + 1) % pages.length; pageStart = Date.now(); render(); } }, Math.max(3, cfg.rotate || 10) * 1000);
   }
 
   /* ---------- formulár nastavení ---------- */
