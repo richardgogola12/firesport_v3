@@ -81,6 +81,7 @@ $act = (can_edit_event($id) ? '<a class="btn btn-outline-dark" href="event.php?i
 page_hero('Výsledková listina', $sub, 'list-ol', $kick, '<div class="no-print d-flex gap-2 flex-wrap align-items-center">' . $act . '</div>');
 ?>
 
+<div id="resLive">
 <?php
 // kto je práve na základni (pre divákov na mobile)
 $baseRow = null; $nextRows = [];
@@ -169,12 +170,33 @@ $pdf = [
     'nc' => $filter === '' ? array_map(fn($r) => $pdfRow($r, true), $res['non_competitive']) : [],
     'file' => 'vysledky-' . $ev['event_date'] . '-' . $id . '.pdf',
 ];
-$shareJs .= 'const PDFDATA = ' . json_encode($pdf, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . ";\n";
+// dáta pre PDF sú v obnovovanej časti, aby PDF zodpovedalo aktuálnemu stavu
+echo '<script type="application/json" id="pdfData">' . json_encode($pdf, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . '</script></div>';
 page_footer(['vendor/qrcode.min.js'], $shareJs . <<<'JS'
-$('#btnPdf').on('click', function () { FS.resultsPdf(PDFDATA, this); });
+$('#btnPdf').on('click', function () { FS.resultsPdf(JSON.parse(document.getElementById('pdfData').textContent), this); });
 const k = 'fs3_autoref';
 if (new URLSearchParams(location.search).get('live') === '1' && localStorage.getItem(k) === null) localStorage.setItem(k, '1');
 $('#autoRef').prop('checked', localStorage.getItem(k) === '1').on('change', function () { localStorage.setItem(k, this.checked ? '1' : '0'); });
 $('#btnShare').on('click', () => FS.shareQr(SHARE));
-setInterval(() => { if ($('#autoRef').is(':checked')) location.reload(); }, 15000);
+// obnova iba výsledkov (bez znovunačítania celej stránky); kategórie a zoradenie tiež bez reloadu
+let busy = false;
+async function refresh(url, push) {
+  if (busy) return; busy = true;
+  try {
+    const r = await fetch(url || location.href, { credentials: 'same-origin', cache: 'no-store' });
+    if (!r.ok) return;
+    const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+    const fresh = doc.getElementById('resLive'), cur = document.getElementById('resLive');
+    if (!fresh || !cur) { if (url) location.href = url; return; }
+    if (fresh.innerHTML !== cur.innerHTML) cur.innerHTML = fresh.innerHTML;
+    if (push) { history.pushState(null, '', url); document.title = doc.title; }
+  } catch (e) { /* sieť – skúsi sa pri ďalšej obnove */ } finally { busy = false; }
+}
+$(document).on('click', '#resLive .nav-pills a, #resLive .sort-switch a', function (e) {
+  if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+  e.preventDefault(); refresh(this.href, true);
+});
+window.addEventListener('popstate', () => refresh(location.href, false));
+setInterval(() => { if ($('#autoRef').is(':checked') && !document.hidden) refresh(); }, 15000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && $('#autoRef').is(':checked')) refresh(); });
 JS);
