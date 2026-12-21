@@ -2,7 +2,7 @@
 require __DIR__ . '/inc/init.php';
 require_admin_page();
 page_header('História zmien', 'admin');
-page_hero('História zmien', 'Kto, kedy a čo zmenil – pokusy, časy, udalosti aj číselníky. Zobrazí sa posledných 5000 záznamov.', 'clock-history', 'Administrácia');
+page_hero('História zmien', 'Kto, kedy a čo zmenil – pokusy, časy, udalosti aj číselníky.', 'clock-history', 'Administrácia');
 ?>
 <div class="card fs-card"><div class="card-body p-2 p-md-3">
   <table id="audit" class="table table-sm table-hover align-middle w-100"></table>
@@ -11,7 +11,7 @@ page_hero('História zmien', 'Kto, kedy a čo zmenil – pokusy, časy, udalosti
 const ENT = { attempt: 'Pokus', events: 'Udalosť', event: 'Udalosť', teams: 'Družstvo', users: 'Používateľ', leagues: 'Liga', league_seasons: 'Ročník', league_points: 'Bodovanie', database: 'Databáza' };
 const dt = new DataTable('#audit', {
   // stránkovanie a hľadanie na serveri – história môže byť veľmi dlhá
-  serverSide: true, processing: true, searchDelay: 400,
+  serverSide: true,
   ajax: {
     url: 'api.php?action=audit_list',
     data: (d) => {
@@ -22,7 +22,7 @@ const dt = new DataTable('#audit', {
       d.columns[3].search.value = ent ? Object.keys(ENT).filter(k => ENT[k] === ent).join(',') || ent : '';
     },
   },
-  order: [[0, 'desc']], pageLength: 25, scrollX: true, language: FS.dtLang,
+  order: [[0, 'desc']], scrollX: true, language: FS.dtLang,
   layout: { topStart: ['pageLength', { buttons: FS.exportButtons('História zmien') }], topEnd: 'search' },
   columns: [
     { title: 'Kedy', data: 'created_at', render: (d, t) => t === 'display' || t === 'export' ? new Date(d.replace(' ', 'T')).toLocaleString('sk-SK') : d },

@@ -5,7 +5,7 @@ $year = (int)($_GET['y'] ?? 0);
 $teams = q('SELECT tm.id, tm.name, tm.city, COUNT(a.id) AS n FROM ' . t('teams') . ' tm
     LEFT JOIN ' . t('attempts') . ' a ON a.team_id=tm.id
     GROUP BY tm.id, tm.name, tm.city ORDER BY tm.name')->fetchAll();
-$st = $id ? team_stats($id, $year) : ['team' => null];
+$st = $id ? team_stats_cached($id, $year) : ['team' => null];
 if ($id && !$st['team']) { http_response_code(404); exit('Družstvo neexistuje'); }
 $tts = time_types();
 $fmtP = fn($p) => rtrim(rtrim(number_format((float)$p, 2, ',', ''), '0'), ',');
@@ -93,29 +93,7 @@ if (!$st['rows']): ?>
 <div class="card shadow-sm mb-3">
   <div class="card-body p-2 p-sm-3">
     <h2 class="h6 fw-bold mb-2"><i class="bi bi-list-ul text-fs"></i> Všetky pokusy</h2>
-    <table class="table table-sm table-striped align-middle nowrap w-100" id="teamAttempts">
-      <thead><tr>
-        <th>Dátum</th><th>Udalosť</th><th>Druh</th><th>Družstvo</th><th>Kategória</th>
-        <?php foreach ($tts as $tt): ?><th class="text-end"><?= h($tt['code']) ?></th><?php endforeach; ?>
-        <th class="text-end">Výsledný čas</th><th class="text-center">Verdikt</th><th class="text-center">Miesto</th><th class="text-center">Lig. body</th>
-      </tr></thead>
-      <tbody>
-      <?php foreach (array_reverse($st['rows']) as $r): ?>
-        <tr>
-          <td data-order="<?= h($r['date']) ?>"><?= h(date('j. n. Y', strtotime($r['date']))) ?></td>
-          <td><a href="results.php?id=<?= (int)$r['event_id'] ?>"><?= h($r['event']) ?></a></td>
-          <td><?= h($r['type'] ?? '') ?><?= $r['competitive'] ? '' : ' <span class="badge text-bg-light">mimo súťaž</span>' ?></td>
-          <td><?= h($r['squad']) ?></td>
-          <td><?= h($r['cat']) ?></td>
-          <?php foreach ($tts as $tt): $v = $r['times'][$tt['id']] ?? null; ?><td class="text-end time-cell" data-order="<?= $v === null ? 9999 : h($v) ?>"><?= h(fmt_time($v)) ?></td><?php endforeach; ?>
-          <td class="text-end final-time" data-order="<?= $r['final'] === null ? 9999 : h($r['final']) ?>"><?= h(fmt_time($r['final'])) ?></td>
-          <td class="text-center"><?php if ($r['flag']): ?><span class="badge text-bg-<?= h($r['flag_color']) ?>" title="<?= h($r['flag_name']) ?>"><?= h($r['flag']) ?></span><?php endif; ?></td>
-          <td class="text-center" data-order="<?= $r['place'] ?: 999 ?>"><?= $r['place'] ? '<span class="place-badge place-' . (int)$r['place'] . '">' . (int)$r['place'] . '</span> <small class="text-muted">/ ' . (int)$r['of'] . '</small>' : '' ?></td>
-          <td class="text-center"><?= $r['league_points'] !== null ? h($fmtP($r['league_points'])) : '' ?></td>
-        </tr>
-      <?php endforeach; ?>
-      </tbody>
-    </table>
+    <table class="table table-sm table-striped align-middle nowrap w-100" id="teamAttempts"></table>
   </div>
 </div>
 <?php endif;
@@ -126,14 +104,32 @@ foreach ($st['rows'] as $r) {
     $chart[] = ['d' => $r['date'], 'v' => $r['final'], 'k' => $r['cat_key'], 'c' => $r['cat'], 's' => $r['cat_sort'], 'e' => $r['event'], 'q' => $r['squad'], 'p' => $r['place'], 'comp' => $r['competitive']];
 }
 $js = 'const CHART = ' . json_encode($chart, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) . ";\n"
-    . 'const TITLE = ' . json_encode('Štatistiky – ' . $T['name'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . ";\n";
+    . 'const TITLE = ' . json_encode('Štatistiky – ' . $T['name'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . ";\n"
+    . 'const TEAM = ' . json_encode(['id' => (int)$T['id'], 'year' => $year, 'tts' => array_map(fn($tt) => ['id' => (int)$tt['id'], 'code' => $tt['code']], $tts),
+        'cats' => array_values(array_unique(array_column($st['rows'], 'cat'))), 'flags' => array_values(array_filter(array_unique(array_column($st['rows'], 'flag'))))], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) . ";\n";
 page_footer([], $js . <<<'JS'
 FS.pickSelect('#teamSel', 'Vyber družstvo…').on('change', function () { if (this.value) location.href = 'team.php?id=' + this.value; });
 $('[data-autosubmit]').on('change', function () { this.form.submit(); });
 if (document.getElementById('teamAttempts')) {
+  const ft = (v) => FS.fmtTime(v);
+  const cols = [
+    { title: 'Dátum', data: 'date', render: (d, t) => t === 'display' || t === 'export' ? new Date(d + 'T00:00:00').toLocaleDateString('sk-SK') : d, flt: { type: 'text' } },
+    { title: 'Udalosť', data: 'event', render: (d, t, r) => t === 'display' ? `<a href="results.php?id=${r.event_id}">${FS.esc(d)}</a>` : d, flt: { type: 'text' } },
+    { title: 'Druh', data: 'type', render: (d, t, r) => (t === 'display' ? FS.esc(d || '') : (d || '')) + (r.competitive ? '' : (t === 'display' ? ' <span class="badge text-bg-light">mimo súťaž</span>' : ' (mimo súťaž)')), flt: { type: 'text' } },
+    { title: 'Družstvo', data: 'squad', render: (d, t) => t === 'display' ? FS.esc(d) : d, flt: { type: 'text' } },
+    { title: 'Kategória', data: 'cat', render: (d, t) => t === 'display' ? FS.esc(d) : d, flt: { type: 'select', options: TEAM.cats.map(c => ({ id: c, text: c })) } },
+    ...TEAM.tts.map(tt => ({ title: tt.code, data: 't' + tt.id, className: 'text-end time-cell', render: (d) => ft(d), flt: { type: 'text' } })),
+    { title: 'Výsledný čas', data: 'final', className: 'text-end final-time', render: (d) => ft(d), flt: { type: 'text' } },
+    { title: 'Verdikt', data: 'flag', className: 'text-center', render: (d, t, r) => t === 'display' ? (d ? `<span class="badge text-bg-${FS.esc(r.flag_color)}" title="${FS.esc(r.flag_name)}">${FS.esc(d)}</span>` : '') : (d || ''), flt: { type: 'select', options: TEAM.flags.map(f => ({ id: f, text: f })) } },
+    { title: 'Miesto', data: 'place', className: 'text-center', render: (d, t, r) => t === 'display' ? (d ? `<span class="place-badge place-${+d}">${+d}</span> <small class="text-muted">/ ${+r.of}</small>` : '') : (d || ''), flt: { type: 'text' } },
+    { title: 'Lig. body', data: 'league_points', className: 'text-center', render: (d) => d === null || d === undefined ? '' : String(+d).replace('.', ','), flt: { type: 'text' } },
+  ];
   new DataTable('#teamAttempts', {
-    order: [[0, 'desc']], pageLength: 25, scrollX: true, language: FS.dtLang,
+    serverSide: true,
+    ajax: { url: 'api.php?action=team_attempts', data: (d) => { d.team_id = TEAM.id; d.year = TEAM.year; } },
+    columns: cols.map(({ flt, ...c }) => c), order: [[0, 'desc']], scrollX: true, language: FS.dtLang,
     layout: { topStart: ['pageLength', { buttons: FS.exportButtons(TITLE) }], topEnd: 'search' },
+    initComplete: function () { FS.columnFilters(this.api(), cols.map(c => c.flt || null)); },
   });
 }
 if (document.getElementById('trendChart')) FS.trendChart(document.getElementById('trendChart'), document.getElementById('chartLegend'), CHART);

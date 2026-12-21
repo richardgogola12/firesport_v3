@@ -469,3 +469,24 @@ function sort_modes(): array
 {
     return ['time' => ['Výsledný čas', 'stopwatch'], 'flag' => ['Verdikt', 'flag'], 'start' => ['Štartové číslo', '123']];
 }
+
+/**
+ * team_stats s krátkodobou cache na disku (var/cache) – výpočet umiestnení cez všetky udalosti
+ * je pri družstve s tisíckou udalostí drahý. Cache sa zneplatní pri každej zmene (posledné ID v histórii zmien).
+ */
+function team_stats_cached(int $teamId, int $year = 0): array
+{
+    $dir = dirname(__DIR__) . '/var/cache';
+    $ver = 0;
+    try { $ver = (int)q('SELECT MAX(id) FROM ' . t('audit_log'))->fetchColumn(); } catch (Throwable $e) { return team_stats($teamId, $year); }
+    $f = $dir . '/team_' . $teamId . '_' . $year . '.json';
+    if (is_file($f)) {
+        $c = json_decode((string)@file_get_contents($f), true);
+        if (is_array($c) && ($c['v'] ?? null) === $ver && ($c['app'] ?? '') === APP_VERSION && filemtime($f) > time() - 3600) return $c['st'];
+    }
+    $st = team_stats($teamId, $year);
+    if (!is_dir($dir)) @mkdir($dir, 0775, true);
+    @file_put_contents($f . '.tmp', json_encode(['v' => $ver, 'app' => APP_VERSION, 'st' => $st], JSON_UNESCAPED_UNICODE));
+    @rename($f . '.tmp', $f);
+    return $st;
+}

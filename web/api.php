@@ -42,7 +42,7 @@ function inp(string $k, $d = null)
 // iba čítanie – smú ísť cez GET (nič nemenia)
 $readOnly = ['me', 'version', 'results', 'live', 'overlay', 'league', 'events_public', 'wa_login_options',
     'entity_def', 'entity_list', 'lookups', 'attempts', 'event_editors', 'event_editor_candidates', 'event_history',
-    'audit_list', 'db_backup_list', 'ui_state_get', 'teams_dupes', 'my_credentials', 'update_check', 'wa_reg_options'];
+    'audit_list', 'team_attempts', 'db_backup_list', 'ui_state_get', 'teams_dupes', 'my_credentials', 'update_check', 'wa_reg_options'];
 $isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
 // všetko, čo niečo mení, musí prísť ako POST (inak by stačil podvrhnutý odkaz – CSRF)
 if (!in_array($action, $readOnly, true) && !$isPost) json_err('Táto akcia vyžaduje POST.', 405);
@@ -281,7 +281,7 @@ try {
             $e = entity((string)inp('entity'));
             if (!$e || !entity_can($e)) json_err('Neznáma entita alebo nemáš oprávnenie.', 403);
             if ($action === 'entity_def') json_out(['ok' => true, 'def' => entity_public($e)]);
-            if ($action === 'entity_list') json_out(['data' => entity_list($e)]);
+            if ($action === 'entity_list') { require_once __DIR__ . '/inc/dt.php'; json_out(entity_list($e, dt_request(), (string)inp('mine') === '1')); }
             if ($action !== 'entity_save' || inp('id')) {
                 if ($action !== 'entity_def' && $action !== 'entity_list' && !entity_can_row($e, (int)inp('id'))) {
                     json_err('Tento záznam môže upravovať iba jeho autor.', 403);
@@ -705,6 +705,32 @@ try {
             $data = q('SELECT al.id, al.created_at, al.user_name, al.ip, al.action, al.entity, al.entity_id, al.event_id, al.summary, al.changes, e.name1 AS event_name'
                 . $from . $w . " ORDER BY $oc $od, al.id DESC LIMIT $start, $len", $par)->fetchAll();
             json_out(['draw' => (int)inp('draw', 0), 'recordsTotal' => $total, 'recordsFiltered' => $filtered, 'data' => $data]);
+
+        case 'team_attempts':
+            // pokusy družstva pre tabuľku na team.php – hľadanie, filtre a stránkovanie na serveri
+            require_once __DIR__ . '/inc/dt.php';
+            $st = team_stats_cached((int)inp('team_id'), (int)inp('year', 0));
+            if (!$st['team']) json_err('Družstvo neexistuje.', 404);
+            $fmt = fn($v) => $v === null ? '' : fmt_time($v);
+            $cols = [
+                'date' => ['text' => fn($r) => $r['date'] . ' ' . date('j. n. Y', strtotime($r['date'])), 'sort' => fn($r) => $r['date'] . sprintf('%09d', $r['id'])],
+                'event' => ['text' => fn($r) => $r['event']],
+                'type' => ['text' => fn($r) => (string)$r['type'] . ($r['competitive'] ? '' : ' mimo súťaž')],
+                'squad' => ['text' => fn($r) => $r['squad']],
+                'cat' => ['text' => fn($r) => $r['cat'], 'exact' => true, 'sort' => fn($r) => $r['cat_sort']],
+                'final' => ['text' => fn($r) => $fmt($r['final']), 'sort' => fn($r) => $r['final'] ?? 9999],
+                'flag' => ['text' => fn($r) => (string)$r['flag'], 'exact' => true],
+                'place' => ['text' => fn($r) => $r['place'] ? (string)$r['place'] : '', 'sort' => fn($r) => $r['place'] ?: 999],
+                'league_points' => ['text' => fn($r) => $r['league_points'] !== null ? (string)$r['league_points'] : '', 'sort' => fn($r) => $r['league_points'] ?? -1],
+            ];
+            foreach (time_types() as $tt) {
+                $tid = (int)$tt['id'];
+                $cols['t' . $tid] = ['text' => fn($r) => $fmt($r['times'][$tid] ?? null), 'sort' => fn($r) => $r['times'][$tid] ?? 9999];
+            }
+            $out = dt_array($st['rows'], $cols, dt_request());
+            foreach ($out['data'] as &$r) { foreach (time_types() as $tt) $r['t' . (int)$tt['id']] = $r['times'][$tt['id']] ?? null; unset($r['times']); }
+            unset($r);
+            json_out($out);
 
         /* ---------------- ZÁLOHA DATABÁZY ---------------- */
         case 'db_backup':

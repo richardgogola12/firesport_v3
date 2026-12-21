@@ -209,21 +209,93 @@ function entity_cast(array $f, $v)
     }
 }
 
-function entity_list(array $e): array
+/**
+ * Zoznam záznamov pre CRUD tabuľku – hľadanie, filtre stĺpcov, zoradenie a stránkovanie na serveri.
+ * $req = dt_request(); $mine = iba vlastné záznamy (entity s 'owned').
+ */
+function entity_list(array $e, array $req, bool $mine = false): array
 {
-    $rows = q('SELECT * FROM ' . t($e['name']) . ' ORDER BY ' . $e['order'])->fetchAll();
-    $maps = [];
-    foreach ($e['fields'] as $k => $f) {
-        if ($f['type'] === 'select') {
-            $maps[$k] = array_column(entity_options($f), 'text', 'id');
+    $tbl = t($e['name']);
+    $u = current_user();
+    $fields = array_filter($e['fields'], fn($f) => ($f['list'] ?? true) !== false && $f['type'] !== 'password');
+    $opts = [];
+    foreach ($fields as $k => $f) if ($f['type'] === 'select') $opts[$k] = array_column(entity_options($f), 'text', 'id');
+    $ownerExpr = '(SELECT IF(ou.name<>"", ou.name, ou.username) FROM ' . t('users') . ' ou WHERE ou.id=x.created_by)';
+    $col = fn($k) => 'x.`' . str_replace('`', '', $k) . '`';
+    // podmienka „hodnota obsahuje text“ pre jeden stĺpec (pri výberových poliach podľa zobrazeného textu)
+    $contains = function (string $k, string $v) use ($fields, $opts, $col, $ownerExpr): array {
+        if ($k === '_owner') return [$ownerExpr . ' LIKE ?', [dt_like($v)]];
+        $f = $fields[$k];
+        switch ($f['type']) {
+            case 'select':
+                $ids = array_keys(array_filter($opts[$k], fn($t) => mb_stripos((string)$t, $v) !== false));
+                if (!$ids) return ['0', []];
+                return [$col($k) . ' IN (' . implode(',', array_fill(0, count($ids), '?')) . ')', array_map('strval', $ids)];
+            case 'bool':
+                $t = mb_strtolower($v);
+                if (in_array($t, ['áno', 'ano', '1'], true)) return [$col($k) . '=1', []];
+                if (in_array($t, ['nie', '0'], true)) return [$col($k) . '=0', []];
+                return ['0', []];
+            case 'image':
+                return ['0', []];
+            case 'date':
+                return ['(' . $col($k) . ' LIKE ? OR DATE_FORMAT(' . $col($k) . ', "%e. %c. %Y") LIKE ?)', [dt_like(dt_date_term($v)), dt_like($v)]];
+            case 'number':
+                return ['(CAST(' . $col($k) . ' AS CHAR) LIKE ? OR REPLACE(CAST(' . $col($k) . ' AS CHAR), ".", ",") LIKE ?)', [dt_like($v), dt_like($v)]];
+            default:
+                return ['CAST(' . $col($k) . ' AS CHAR) LIKE ?', [dt_like($v)]];
+        }
+    };
+    $where = []; $par = [];
+    if (!empty($e['owned']) && $mine && $u) { $where[] = 'x.created_by = ?'; $par[] = (int)$u['id']; }
+    // filtre v stĺpcoch: výber a áno/nie = presná hodnota, inak „obsahuje“
+    foreach ($req['cols'] as $k => $v) {
+        if ($k !== '_owner' && !isset($fields[$k])) continue;
+        $type = $k === '_owner' ? 'text' : $fields[$k]['type'];
+        if ($type === 'select' || $type === 'bool') { $where[] = $col($k) . ' = ?'; $par[] = $v; continue; }
+        [$sq, $sp] = $contains($k, $v); $where[] = $sq; array_push($par, ...$sp);
+    }
+    // globálne hľadanie: každé slovo musí byť aspoň v jednom stĺpci
+    $searchCols = array_keys($fields);
+    if (!empty($e['owned'])) $searchCols[] = '_owner';
+    foreach (dt_words($req['search']) as $w) {
+        $or = [];
+        foreach ($searchCols as $k) { [$sq, $sp] = $contains($k, $w); if ($sq !== '0') { $or[] = $sq; array_push($par, ...$sp); } }
+        $where[] = $or ? '(' . implode(' OR ', $or) . ')' : '0';
+    }
+    $w = $where ? ' WHERE ' . implode(' AND ', $where) : '';
+    // zoradenie (výberové polia podľa textu, nie podľa ID)
+    $ord = [];
+    foreach ($req['order'] as [$k, $dir]) {
+        if ($k === '_owner') { $ord[] = $ownerExpr . ' ' . $dir; continue; }
+        if (!isset($fields[$k]) || $fields[$k]['type'] === 'image') continue;
+        if ($fields[$k]['type'] === 'select') {
+            $sorted = $opts[$k]; asort($sorted, SORT_NATURAL | SORT_FLAG_CASE);
+            $ids = array_keys($sorted);
+            $ord[] = $ids ? 'FIELD(' . $col($k) . ', ' . implode(',', array_map(fn($i) => db()->quote((string)$i), $ids)) . ') ' . $dir : $col($k) . ' ' . $dir;
+        } else {
+            $ord[] = $col($k) . ' ' . $dir;
         }
     }
-    $owners = [];
-    if (!empty($e['owned'])) {
-        $owners = array_column(q('SELECT id, IF(name<>"", name, username) AS n FROM ' . t('users'))->fetchAll(), 'n', 'id');
-    }
+    $orderSql = $ord ? implode(', ', $ord) . ', x.id DESC' : preg_replace('/(^|,\s*)([a-z_]+)/', '$1x.$2', $e['order']);
+    $total = (int)q('SELECT COUNT(*) FROM ' . $tbl . ' x' . (!empty($e['owned']) && $mine && $u ? ' WHERE x.created_by=' . (int)$u['id'] : ''))->fetchColumn();
+    $filtered = $where ? (int)q('SELECT COUNT(*) FROM ' . $tbl . ' x' . $w, $par)->fetchColumn() : $total;
+    $limit = $req['length'] < 0 ? '' : ' LIMIT ' . (int)$req['start'] . ', ' . (int)$req['length'];
+    $rows = q('SELECT x.* FROM ' . $tbl . ' x' . $w . ' ORDER BY ' . $orderSql . $limit, $par)->fetchAll();
+    return ['draw' => $req['draw'], 'recordsTotal' => $total, 'recordsFiltered' => $filtered, 'data' => entity_rows_out($e, $rows)];
+}
+
+/** Doplní k riadkom texty výberových polí, autora a oprávnenia */
+function entity_rows_out(array $e, array $rows): array
+{
+    $maps = [];
+    foreach ($e['fields'] as $k => $f) if ($f['type'] === 'select') $maps[$k] = array_column(entity_options($f), 'text', 'id');
     $u = current_user();
-    $editorOf = [];
+    $owners = []; $editorOf = [];
+    if (!empty($e['owned']) && $rows) {
+        $ids = array_values(array_unique(array_filter(array_map(fn($r) => (int)$r['created_by'], $rows))));
+        if ($ids) $owners = array_column(q('SELECT id, IF(name<>"", name, username) AS n FROM ' . t('users') . ' WHERE id IN (' . implode(',', $ids) . ')')->fetchAll(), 'n', 'id');
+    }
     if ($e['name'] === 'events' && $u) {
         try { $editorOf = array_flip(array_map('intval', q('SELECT event_id FROM ' . t('event_editors') . ' WHERE user_id=?', [(int)$u['id']])->fetchAll(PDO::FETCH_COLUMN))); } catch (Throwable $ex) { }
     }
@@ -236,6 +308,7 @@ function entity_list(array $e): array
             if ($e['name'] === 'events') $r['_can_attempts'] = $r['_can_edit'] || ($u && isset($editorOf[(int)$r['id']]));
         }
     }
+    unset($r);
     return $rows;
 }
 
