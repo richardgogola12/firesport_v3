@@ -216,15 +216,19 @@ function pdhl_parse(array $in): array
 {
     $u = $in['udalosti'] ?? null;
     $v = $in['vysledky'] ?? null;
-    if (!is_array($u) || !is_array($v)) throw new RuntimeException('Nahraj oba súbory (udalosti aj výsledky).');
-    if (count($u) > PDHL_MAX_ROWS || count($v) > PDHL_MAX_ROWS) throw new RuntimeException('Súbor má priveľa riadkov.');
-
+    $u = is_array($u) && count($u) > 1 ? $u : null;
+    $v = is_array($v) && count($v) > 1 ? $v : null;
+    if (!$u && !$v) throw new RuntimeException('Nahraj súbor udalostí, výsledkov alebo oba.');
+    if (($u && count($u) > PDHL_MAX_ROWS) || ($v && count($v) > PDHL_MAX_ROWS)) throw new RuntimeException('Súbor má priveľa riadkov.');
+    $events = [];
+    $errors = [];
+    $teams = [];
+    $nRes = 0;
+    if ($u) {
     [$hu, $cu] = pdhl_header($u, [
         'name' => ['nazovudalosti*', 'udalost*', 'nazov*'], 'date' => ['datum*'], 'time' => ['cas*'], 'type' => ['typ*'],
         'categ' => ['kategoria*'], 'place' => ['miesto*'], 'organizer' => ['usporiadatel*'],
     ], ['name', 'date', 'place'], 'Udalosti');
-    $events = [];
-    $errors = [];
     foreach (array_slice($u, $hu + 1) as $i => $row) {
         if (!is_array($row)) continue;
         $row = array_values($row);
@@ -243,14 +247,15 @@ function pdhl_parse(array $in): array
             'year' => (int)substr($date, 0, 4), 'results' => []];
     }
     if (!$events) throw new RuntimeException('V súbore udalostí nie je žiadna udalosť.');
+    }
+
+    if ($v) {
 
     [$hv, $cv] = pdhl_header($v, [
         'year' => ['rocnik*'], 'kolo_no' => ['koloc*'], 'kolo' => ['kolo'], 'place' => ['miesto*'], 'date' => ['datum*'],
         'sex' => ['kategoria*', 'pohlavie*'], 'rank' => ['poradie*'], 'team' => ['druzstvo*'],
         'lp' => ['lps', 'lp', 'lavyprud*'], 'pp' => ['pps', 'pp', 'pravyprud*'], 'note' => ['stav*', 'poznamka*'],
     ], ['date', 'place', 'sex', 'team'], 'Výsledky');
-    $teams = [];
-    $nRes = 0;
     foreach (array_slice($v, $hv + 1) as $i => $row) {
         if (!is_array($row)) continue;
         $row = array_values($row);
@@ -260,7 +265,15 @@ function pdhl_parse(array $in): array
         $date = pdhl_date(pdhl_cell($row, $cv, 'date'));
         $place = (string)pdhl_cell($row, $cv, 'place');
         $k = $date . '|' . pdhl_key($place);
-        if (!isset($events[$k])) { $errors[] = "Výsledky, riadok $line: nenašla sa udalosť pre $date / $place."; continue; }
+        if (!$date) { $errors[] = "Výsledky, riadok $line: chýba alebo neplatný dátum."; continue; }
+        if (!isset($events[$k])) {
+            // bez súboru udalostí: udalosť sa zostaví z riadku (alebo sa nájde existujúca v aplikácii)
+            $kolo = trim((string)pdhl_cell($row, $cv, 'kolo'));
+            $y = (int)substr($date, 0, 4);
+            $events[$k] = ['key' => $k, 'name' => mb_substr('PDHL ' . $y . ($kolo !== '' ? ' – ' . $kolo : '') . ' – ' . $place, 0, 160),
+                'date' => $date, 'time' => null, 'type' => 'súťaž', 'categ' => 'šport', 'place' => mb_substr($place, 0, 160),
+                'organizer' => '', 'year' => $y, 'results' => [], 'from_results' => true];
+        }
         $sexK = pdhl_key((string)pdhl_cell($row, $cv, 'sex'));
         $sex = strpos($sexK, 'zen') === 0 || $sexK === 'z' ? 'Z' : (strpos($sexK, 'muz') === 0 || $sexK === 'm' ? 'M' : null);
         if (!$sex) { $errors[] = "Výsledky, riadok $line: neznáma kategória „" . pdhl_cell($row, $cv, 'sex') . '“.'; continue; }
@@ -274,6 +287,7 @@ function pdhl_parse(array $in): array
         $nRes++;
     }
     if (!$nRes) throw new RuntimeException('V súbore výsledkov nie je žiadny výsledok.');
+    }
 
     // konečné tabuľky (nepovinné) – na rozpoznanie hostí a porovnanie s webom
     $tables = [];
@@ -362,7 +376,7 @@ function pdhl_run(array $in, array $override, bool $commit, int $userId): array
     try {
         $map = pdhl_team_mapping($P['teams'], $override);
         $rep = ['events_new' => 0, 'events_skipped' => [], 'attempts' => 0, 'teams_new' => [], 'seasons' => [],
-            'errors' => $P['errors'], 'warnings' => [], 'flags' => [], 'years_all' => $yearsAll];
+            'events_filled' => [], 'errors' => $P['errors'], 'warnings' => [], 'flags' => [], 'years_all' => $yearsAll];
 
         // liga PDHL
         $leagueId = q('SELECT id FROM ' . t('leagues') . " WHERE short_name='PDHL' OR name LIKE '%PDHL%' OR name LIKE 'Podunajsk%' ORDER BY id LIMIT 1")->fetchColumn();
@@ -438,7 +452,16 @@ function pdhl_run(array $in, array $override, bool $commit, int $userId): array
                 if (isset($createdEvents[(int)$x['id']])) continue;
                 if ($x['name1'] === $ev['name'] || pdhl_key($x['place']) === pdhl_key($ev['place']) || (int)$x['league_season_id'] === $seasonIds[$y]) { $exists = $x; break; }
             }
-            if ($exists) { $rep['events_skipped'][] = $ev['date'] . ' ' . $ev['name'] . ' (už je: ' . $exists['name1'] . ')'; continue; }
+            if ($exists) {
+                // existujúca udalosť bez pokusov – doplnia sa do nej výsledky (napr. udalosti a výsledky importované zvlášť)
+                $has = (int)q('SELECT COUNT(*) FROM ' . t('attempts') . ' WHERE event_id=?', [$exists['id']])->fetchColumn();
+                if (!$ev['results'] || $has) {
+                    $rep['events_skipped'][] = $ev['date'] . ' ' . $ev['name'] . ' (už je: ' . $exists['name1'] . ($has ? ', má výsledky' : '') . ')';
+                    continue;
+                }
+                $eid = (int)$exists['id'];
+                $rep['events_filled'][] = $ev['date'] . ' ' . $exists['name1'];
+            } else {
 
             $typeK = pdhl_key($ev['type']);
             $typeName = $typeK === 'trening' ? 'Tréning' : 'Súťaž';
@@ -453,14 +476,13 @@ function pdhl_run(array $in, array $override, bool $commit, int $userId): array
                 }
             }
             $typeId = $typeIds[$typeName];
-            $categK = pdhl_key($ev['categ']);
-            $categId = $categK === 'klasika' ? pdhl_lookup_id('categ_types', 'K', 'Klasika') : pdhl_lookup_id('categ_types', 'S', 'Šport');
-
             q('INSERT INTO ' . t('events') . ' (name1, name2, event_date, start_time, place, organizer, event_type_id, league_season_id, note, created_by) VALUES (?,?,?,?,?,?,?,?,?,?)', [
                 $ev['name'], '', $ev['date'], $ev['time'], $ev['place'], $ev['organizer'], $typeId, $seasonIds[$y], 'Import histórie PDHL', $userId]);
             $eid = (int)$pdo->lastInsertId();
             $rep['events_new']++;
+            }
             $createdEvents[$eid] = $ev;
+            $categId = pdhl_key($ev['categ']) === 'klasika' ? pdhl_lookup_id('categ_types', 'K', 'Klasika') : pdhl_lookup_id('categ_types', 'S', 'Šport');
 
             $ins = $pdo->prepare('INSERT INTO ' . t('attempts') . ' (event_id, team_id, team_label, sort_order, is_league, is_competitive, is_paid, categ_type_id, sex_type_id, flag_type_id, final_time, best_time, note, created_by) VALUES (?,?,?,?,?,?,1,?,?,?,?,?,?,?)');
             $insT = $pdo->prepare('INSERT INTO ' . t('attempt_times') . ' (attempt_id, time_type_id, time_value) VALUES (?,?,?)');

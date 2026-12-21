@@ -48,12 +48,13 @@ Stiahne vetvu `main` z GitHubu, prepíše súbory (okrem `config.local.php` a `v
 
 ## Import histórie PDHL (iba admin)
 
-Administrácia → **Import histórie PDHL** (`import_pdhl.php`). Nahrajú sa dva XLSX súbory: udalosti (Názov, Dátum, Miesto…) a výsledky (hárky „Výsledky kôl“ a „Konečné tabuľky“).
+Administrácia → **Import histórie PDHL** (`import_pdhl.php`). Nahrajú sa XLSX súbory (spolu alebo zvlášť): udalosti (Názov, Dátum, Miesto…) a výsledky (hárky „Výsledky kôl“ a „Konečné tabuľky“).
 
 - Najprv **náhľad**: import sa celý vykoná v transakcii a vráti späť, takže porovnanie s webom PDHL (poradie v kolách, body v konečných tabuľkách) ukazuje presne to, čo vznikne.
 - Názvy družstiev sa zlúčia (skratky, úvodzovky, diakritika) na družstvo obce + označenie (A, B, Dorast…); dajú sa upraviť v tabuľke. Existujúce družstvá sa použijú.
 - Vytvorí sa liga PDHL a ročníky s historickým bodovaním (2018: 16‑14‑12‑11…1, 2019–2023: 15‑13‑11‑10…1, 2024+: 17‑15‑13‑12…1); existujúce ročníky a ich bodovanie zostávajú.
 - Hostia (družstvo nie je v konečnej tabuľke ročníka) sú neligoví, „mimo poradia“ je nesúťažný. Verdikty: D → NS (Nenastúpili), NP/ND/N → NP.
+- Súbory sa dajú importovať aj **každý zvlášť**: iba udalosti (bez výsledkov), alebo iba výsledky – tie sa doplnia do existujúcej udalosti bez pokusov (rovnaký deň a miesto/ročník), chýbajúca udalosť sa vytvorí z riadkov výsledkov.
 - Udalosť sa preskočí, ak už existuje udalosť v ten istý deň s rovnakým názvom, miestom alebo v tom istom ročníku. Pred ostrým importom sa urobí záloha DB; všetko alebo nič.
 
 ## Pravidlá výpočtu

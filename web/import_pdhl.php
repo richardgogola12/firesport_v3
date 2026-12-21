@@ -2,19 +2,19 @@
 require __DIR__ . '/inc/init.php';
 require_admin_page();
 page_header('Import histórie PDHL', 'admin');
-page_hero('Import histórie PDHL', 'Udalosti a výsledky kôl z XLSX súborov. Najprv sa urobí náhľad s porovnaním s webom PDHL, nič sa neuloží, kým nestlačíš Importovať.', 'file-earmark-arrow-up', 'Administrácia');
+page_hero('Import histórie PDHL', 'Udalosti a výsledky kôl z XLSX súborov – spolu alebo každý zvlášť. Najprv sa urobí náhľad s porovnaním s webom PDHL, nič sa neuloží, kým nestlačíš Importovať.', 'file-earmark-arrow-up', 'Administrácia');
 ?>
 <div class="card fs-card mb-3"><div class="card-body">
   <div class="row g-3 align-items-end">
     <div class="col-md-5">
-      <label class="form-label fw-semibold"><i class="bi bi-calendar-event text-fs"></i> Udalosti (XLSX)</label>
+      <label class="form-label fw-semibold"><i class="bi bi-calendar-event text-fs"></i> Udalosti (XLSX) <span class="text-muted fw-normal small">nepovinné</span></label>
       <input type="file" class="form-control" id="fUdalosti" accept=".xlsx,.xls,.ods">
       <div class="form-text">Hárok s Názvom udalosti, Dátumom a Miestom (napr. PDHL_udalosti_2018-2026.xlsx).</div>
     </div>
     <div class="col-md-5">
-      <label class="form-label fw-semibold"><i class="bi bi-trophy text-fs"></i> Výsledky (XLSX)</label>
+      <label class="form-label fw-semibold"><i class="bi bi-trophy text-fs"></i> Výsledky (XLSX) <span class="text-muted fw-normal small">nepovinné</span></label>
       <input type="file" class="form-control" id="fVysledky" accept=".xlsx,.xls,.ods">
-      <div class="form-text">Hárky „Výsledky kôl“ a „Konečné tabuľky“ (napr. PDHL_vysledky_2018-2026.xlsx).</div>
+      <div class="form-text">Hárky „Výsledky kôl“ a „Konečné tabuľky“ (napr. PDHL_vysledky_2018-2026.xlsx). Bez súboru udalostí sa výsledky doplnia do už importovaných udalostí (rovnaký deň a miesto), chýbajúce udalosti sa vytvoria z výsledkov.</div>
     </div>
     <div class="col-md-2 d-grid">
       <button class="btn btn-fs" id="btnPreview" disabled><i class="bi bi-search"></i> Skontrolovať</button>
@@ -65,18 +65,20 @@ const sheetAoa = (ws) => XLSX.utils.sheet_to_json(ws, { header: 1, defval: null,
 const hasHead = (aoa, ...keys) => aoa.slice(0, 10).some(r => keys.every(k => r.some(c => norm(c).startsWith(k))));
 async function readBook(input) {
   const f = input.files[0];
-  if (!f) throw new Error('Vyber oba súbory.');
+  if (!f) return null;
   return XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true });
 }
 async function load() {
   await FS.loadScript('assets/vendor/xlsx.full.min.js');
   const wu = await readBook($('#fUdalosti')[0]), wv = await readBook($('#fVysledky')[0]);
-  const pick = (wb, ...keys) => { for (const n of wb.SheetNames) { const a = sheetAoa(wb.Sheets[n]); if (hasHead(a, ...keys)) return a; } return null; };
+  const books = [wu, wv].filter(Boolean);
+  const pick = (wb, ...keys) => { if (!wb) return null; for (const n of wb.SheetNames) { const a = sheetAoa(wb.Sheets[n]); if (hasHead(a, ...keys)) return a; } return null; };
   const udalosti = pick(wu, 'nazov', 'datum') || pick(wv, 'nazovudalosti', 'datum');
   const vysledky = pick(wv, 'druzstvo', 'datum') || pick(wu, 'druzstvo', 'datum');
   const tabulky = pick(wv, 'druzstvo', 'spolu') || pick(wu, 'druzstvo', 'spolu');
-  if (!udalosti) throw new Error('V súbore udalostí sa nenašiel hárok s Názvom udalosti a Dátumom.');
-  if (!vysledky) throw new Error('V súbore výsledkov sa nenašiel hárok s Družstvom a Dátumom.');
+  if (!books.length) throw new Error('Vyber aspoň jeden súbor.');
+  if (wu && !udalosti) throw new Error('V súbore udalostí sa nenašiel hárok s Názvom udalosti a Dátumom.');
+  if (wv && !vysledky) throw new Error('V súbore výsledkov sa nenašiel hárok s Družstvom a Dátumom.');
   return { udalosti, vysledky, tabulky };
 }
 const years = () => $('#impYears input:checked').map((i, e) => +e.value).get();
@@ -89,7 +91,7 @@ function render(r, keepYears) {
   $('#impOut').removeClass('d-none');
   const newTeams = r.teams_new.length;
   $('#impTiles').html(
-    tile('Udalosti', r.events_new, `nových z ${r.events_total}` + (r.events_skipped.length ? `, ${r.events_skipped.length} preskočených` : '')) +
+    tile('Udalosti', r.events_new, `nových z ${r.events_total}` + (r.events_filled.length ? `, ${r.events_filled.length} doplnených` : '') + (r.events_skipped.length ? `, ${r.events_skipped.length} preskočených` : '')) +
     tile('Výsledky', r.attempts, `pokusov z ${r.results_total} riadkov`) +
     tile('Družstvá', newTeams, `nových, ${r.teams.filter(t => t.existing).length} názvov už existuje`) +
     tile('Ročníky', r.seasons.length, r.seasons.filter(s => s.new).length + ' nových ročníkov ligy'));
@@ -118,6 +120,8 @@ function render(r, keepYears) {
       `</tbody></table></div></details>`;
   }
   $('#impCompare').html(h);
+  $('#impCompare').closest('.card').toggleClass('d-none', !(c.rank_total + c.table_total));
+  $('#impTeams').closest('.card').toggleClass('d-none', !r.teams.length);
 
   const $tb = $('#impTeams').empty();
   r.teams.forEach(t => {
@@ -137,7 +141,7 @@ async function run(commit, keepYears) {
 }
 const busy = ($b, on, html) => { $b.prop('disabled', on); if (on) { $b.data('h', $b.html()).html('<span class="spinner-border spinner-border-sm"></span> ' + html); } else { $b.html($b.data('h')); } };
 
-$('#fUdalosti,#fVysledky').on('change', () => $('#btnPreview').prop('disabled', !($('#fUdalosti')[0].files.length && $('#fVysledky')[0].files.length)));
+$('#fUdalosti,#fVysledky').on('change', () => $('#btnPreview').prop('disabled', !($('#fUdalosti')[0].files.length || $('#fVysledky')[0].files.length)));
 $('#btnPreview').on('click', async function () {
   const $b = $(this); busy($b, true, 'Kontrolujem…');
   try { data = await load(); mapping = {}; render(await run(false, false), false); }
@@ -171,7 +175,7 @@ $('#btnImport').on('click', async function () {
     render(r, true);
     busy($b, false);
     $('#btnImport,#btnRecalc').prop('disabled', true);
-    $('#impTiles').before(`<div class="alert alert-success"><i class="bi bi-check-circle me-1"></i><b>Import hotový.</b> Pridaných ${r.events_new} udalostí, ${r.attempts} pokusov a ${r.teams_new.length} družstiev. Záloha pred importom: <code>${FS.esc(r.backup || '')}</code>. <a href="league.php">Pozrieť ligové tabuľky</a></div>`);
+    $('#impTiles').before(`<div class="alert alert-success"><i class="bi bi-check-circle me-1"></i><b>Import hotový.</b> Pridaných ${r.events_new} udalostí` + (r.events_filled.length ? ` (a ${r.events_filled.length} doplnených)` : '') + `, ${r.attempts} pokusov a ${r.teams_new.length} družstiev. Záloha pred importom: <code>${FS.esc(r.backup || '')}</code>. <a href="league.php">Pozrieť ligové tabuľky</a></div>`);
     return;
   } catch (e) { FS.err(e); }
   busy($b, false);
