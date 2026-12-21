@@ -46,6 +46,16 @@ Stiahne vetvu `main` z GitHubu, prepíše súbory (okrem `config.local.php` a `v
 - Každá zmena pokusov, udalostí a číselníkov sa zapisuje do histórie (kto, kedy, IP, čo sa zmenilo pred → po). Pri udalosti tlačidlo „História“, celková história: Administrácia → História zmien (`audit.php`).
 - Záloha databázy: Administrácia → Záloha databázy (`backup.php`) – všetky tabuľky s prefixom aplikácie do `var/backup/db-RRRRMMDD-HHMMSS.sql.gz` (mimo dosahu webu, uchováva sa 20 posledných). Automaticky cez cron: `php /cesta/k/web/backup.php` alebo URL `backup.php?key=<update.cron_key>`. Obnova: súbor rozbaliť a importovať (phpMyAdmin → Import).
 
+## Import histórie PDHL (iba admin)
+
+Administrácia → **Import histórie PDHL** (`import_pdhl.php`). Nahrajú sa dva XLSX súbory: udalosti (Názov, Dátum, Miesto…) a výsledky (hárky „Výsledky kôl“ a „Konečné tabuľky“).
+
+- Najprv **náhľad**: import sa celý vykoná v transakcii a vráti späť, takže porovnanie s webom PDHL (poradie v kolách, body v konečných tabuľkách) ukazuje presne to, čo vznikne.
+- Názvy družstiev sa zlúčia (skratky, úvodzovky, diakritika) na družstvo obce + označenie (A, B, Dorast…); dajú sa upraviť v tabuľke. Existujúce družstvá sa použijú.
+- Vytvorí sa liga PDHL a ročníky s historickým bodovaním (2018: 16‑14‑12‑11…1, 2019–2023: 15‑13‑11‑10…1, 2024+: 17‑15‑13‑12…1); existujúce ročníky a ich bodovanie zostávajú.
+- Hostia (družstvo nie je v konečnej tabuľke ročníka) sú neligoví, „mimo poradia“ je nesúťažný. Verdikty: D → NS (Nenastúpili), NP/ND/N → NP.
+- Udalosť sa preskočí, ak už existuje udalosť v ten istý deň s rovnakým názvom, miestom alebo v tom istom ročníku. Pred ostrým importom sa urobí záloha DB; všetko alebo nič.
+
 ## Pravidlá výpočtu
 - Výsledný čas = väčší z časov LP / PP.
 - Pri rovnosti výsledného času rozhoduje rýchlejší terč (menší čas); úplná rovnosť = rovnaké miesto, ďalšie miesto sa vynechá.

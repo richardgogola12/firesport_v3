@@ -319,6 +319,27 @@ try {
             error_log('[firesport] import ' . $e['name'] . ' by user ' . current_user()['id'] . ': +' . $r['inserted'] . ' ~' . $r['updated']);
             json_out($r);
 
+        case 'pdhl_import':
+            // import histórie PDHL – náhľad (commit=0, všetko sa vráti späť) alebo ostrý import (commit=1)
+            $u = need_admin();
+            require_once __DIR__ . '/inc/pdhl_import.php';
+            $commit = (bool)inp('commit', false);
+            $override = inp('mapping', []);
+            $years = array_values(array_filter(array_map('intval', (array)inp('years', []))));
+            $in = ['udalosti' => inp('udalosti'), 'vysledky' => inp('vysledky'), 'tabulky' => inp('tabulky'), 'years' => $years];
+            $backup = null;
+            try {
+                if ($commit) {
+                    require_once __DIR__ . '/inc/backup.php';
+                    $backup = basename(db_backup_create());
+                }
+                $r = pdhl_run($in, is_array($override) ? $override : [], $commit, (int)$u['id']);
+            } catch (RuntimeException $e) {
+                json_err($e->getMessage(), 422);
+            }
+            $r['backup'] = $backup;
+            json_out(['ok' => true] + $r);
+
         case 'lookups':
             need_login();
             json_out(['ok' => true,
