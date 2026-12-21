@@ -13,10 +13,10 @@ page_header($st['team'] ? 'Štatistiky – ' . $st['team']['name'] : 'Družstvá
 
 ob_start(); ?>
 <form class="d-flex gap-2 flex-wrap no-print" method="get" id="teamForm">
-  <select name="id" class="form-select" id="teamSel" style="min-width:220px" data-placeholder="Vyber družstvo…">
+  <div class="hero-pick"><select name="id" class="form-select" id="teamSel" data-placeholder="Vyber družstvo…">
     <option value=""></option>
-    <?php foreach ($teams as $tm): ?><option value="<?= (int)$tm['id'] ?>" <?= $tm['id'] == $id ? 'selected' : '' ?>><?= h($tm['name'] . ($tm['city'] && $tm['city'] !== $tm['name'] ? ' (' . $tm['city'] . ')' : '')) ?></option><?php endforeach; ?>
-  </select>
+    <?php foreach ($teams as $tm): ?><option value="<?= (int)$tm['id'] ?>" <?= $tm['id'] == $id ? 'selected' : '' ?><?= $tm['city'] && mb_stripos($tm['name'], $tm['city']) === false ? ' data-sub="' . h($tm['city']) . '"' : '' ?>><?= h($tm['name']) ?></option><?php endforeach; ?>
+  </select></div>
   <?php if ($st['team'] && $st['years']): ?>
   <select name="y" class="form-select w-auto" data-autosubmit>
     <option value="0">Všetky sezóny</option>
@@ -44,7 +44,7 @@ if (!$st['team']) {
       <?php if (!$teams): ?><div class="col-12"><div class="alert alert-light">Zatiaľ nie sú zadané žiadne družstvá.</div></div><?php endif; ?>
     </div>
     <?php
-    page_footer([], "$('#teamSel').select2({ theme: 'bootstrap-5', placeholder: 'Vyber družstvo…', width: 'style' }).on('change', function () { if (this.value) location.href = 'team.php?id=' + this.value; });");
+    page_footer([], "FS.pickSelect('#teamSel', 'Vyber družstvo…').on('change', function () { if (this.value) location.href = 'team.php?id=' + this.value; });");
     exit;
 }
 
@@ -128,7 +128,7 @@ foreach ($st['rows'] as $r) {
 $js = 'const CHART = ' . json_encode($chart, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) . ";\n"
     . 'const TITLE = ' . json_encode('Štatistiky – ' . $T['name'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . ";\n";
 page_footer([], $js . <<<'JS'
-$('#teamSel').select2({ theme: 'bootstrap-5', placeholder: 'Vyber družstvo…', width: 'style' }).on('change', function () { if (this.value) location.href = 'team.php?id=' + this.value; });
+FS.pickSelect('#teamSel', 'Vyber družstvo…').on('change', function () { if (this.value) location.href = 'team.php?id=' + this.value; });
 $('[data-autosubmit]').on('change', function () { this.form.submit(); });
 if (document.getElementById('teamAttempts')) {
   new DataTable('#teamAttempts', {

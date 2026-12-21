@@ -24,14 +24,14 @@ page_header($st['season'] ? 'Liga – ' . ($cur['text'] ?? '') : 'Liga', 'league
 
 ob_start(); ?>
 <form class="d-flex gap-2 flex-wrap no-print" method="get">
-  <select name="season" class="form-select" id="seasonSel" style="min-width:240px" data-placeholder="Vyber ligu a ročník…">
+  <div class="hero-pick"><select name="season" class="form-select" id="seasonSel" data-placeholder="Vyber ligu a ročník…">
     <option value=""></option>
     <?php foreach ($seasons as $s): ?><option value="<?= (int)$s['id'] ?>" <?= (int)$s['id'] === $sid ? 'selected' : '' ?>><?= h($s['text']) ?></option><?php endforeach; ?>
-  </select>
+  </select></div>
   <?php if ($st['season']): ?><button type="button" class="btn btn-outline-dark" data-print title="Tlačiť"><i class="bi bi-printer"></i></button><?php endif; ?>
 </form>
 <?php $act = ob_get_clean();
-$selJs = "$('#seasonSel').select2({ theme: 'bootstrap-5', placeholder: 'Vyber ligu a ročník…', width: 'style' }).on('change', function () { location.href = this.value ? 'league.php?season=' + this.value : 'league.php'; });";
+$selJs = "FS.pickSelect('#seasonSel', 'Vyber ligu a ročník…').on('change', function () { location.href = this.value ? 'league.php?season=' + this.value : 'league.php'; });";
 
 if (!$st['season']) {
     page_hero('Liga', 'Vyber ligu a ročník a pozri si celkovú tabuľku, lídrov kategórií a body z jednotlivých kôl.', 'trophy', 'Ligové tabuľky', $act);

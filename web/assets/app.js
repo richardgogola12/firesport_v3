@@ -196,6 +196,28 @@
     return $el.select2(Object.assign({ theme: 'bootstrap-5', width: '100%', language: { noResults: () => 'Nič sa nenašlo' } }, opts));
   };
 
+  // Hlavný výber v hlavičke stránky (družstvo, liga): plná šírka, dropdown aspoň 320 px,
+  // dlhé názvy sa zalomia, doplnkový text (data-sub, napr. obec) sivo a aj podľa neho sa hľadá.
+  FS.pickSelect = function (sel, placeholder) {
+    const norm = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const tpl = (o) => {
+      if (!o.id || !o.element) return o.text;
+      const sub = o.element.dataset.sub;
+      const $r = $('<span class="pick-opt"></span>').append($('<span class="po-name"></span>').text(o.text));
+      if (sub) $r.append($('<span class="po-sub"></span>').text(sub));
+      return $r;
+    };
+    return FS.select2($(sel), {
+      placeholder, dropdownCssClass: 'pick-dd', templateResult: tpl,
+      matcher: (params, o) => {
+        const term = norm(params.term).trim();
+        if (!term || !o.id) return term ? null : o;
+        const hay = norm(o.text + ' ' + (o.element && o.element.dataset.sub || ''));
+        return term.split(/\s+/).every(w => hay.includes(w)) ? o : null;
+      },
+    });
+  };
+
   /* ---------- Inline edit ---------- */
   // field: {type: text|int|number|time|select|bool|date, options:[{id,text}]}
   FS.inlineEdit = function (cell, field, value, onSave) {
@@ -692,6 +714,7 @@
           .append(def.desc || opts.subtitle ? $('<div class="ph-sub"></div>').text(opts.subtitle || def.desc) : ''))
         .append($('<div class="ph-actions"></div>')
         .append(def.owned ? '<div class="form-check form-switch mb-0 me-1"><input class="form-check-input" type="checkbox" id="onlyMine"><label class="form-check-label small" for="onlyMine">Iba moje</label></div>' : '')
+        .append(opts.heroExtra || '')
         .append(opts.import ? '<button class="btn btn-light" data-act="import" title="Import z XLS/XLSX/CSV"><i class="bi bi-file-earmark-arrow-up"></i> <span class="d-none d-sm-inline">Import</span></button>' : '')
         .append('<button class="btn btn-fs" data-act="add"><i class="bi bi-plus-lg"></i> Pridať</button>'))
     ).append($('<div class="card fs-card"><div class="card-body p-2 p-md-3"></div></div>').find('.card-body').append($table).end())
