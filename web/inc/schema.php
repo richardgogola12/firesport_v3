@@ -183,6 +183,34 @@ function schema_migrations(): array
             "ALTER TABLE " . t('league_points') . " ADD COLUMN sex_type_id INT UNSIGNED NOT NULL DEFAULT 0 AFTER season_id, ADD COLUMN categ_type_id INT UNSIGNED NOT NULL DEFAULT 0 AFTER sex_type_id",
             "ALTER TABLE " . t('league_points') . " DROP INDEX uq_sp, ADD UNIQUE KEY uq_scp (season_id, sex_type_id, categ_type_id, place)",
         ],
+        // 6: zapisovatelia udalosti, história zmien, logo ligy
+        6 => [
+            "CREATE TABLE IF NOT EXISTS " . t('event_editors') . " (
+                event_id INT UNSIGNED NOT NULL,
+                user_id INT UNSIGNED NOT NULL,
+                added_by INT UNSIGNED NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (event_id, user_id),
+                KEY k_user (user_id)
+            ) $E",
+            "CREATE TABLE IF NOT EXISTS " . t('audit_log') . " (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                user_id INT UNSIGNED NULL,
+                user_name VARCHAR(128) NOT NULL DEFAULT '',
+                ip VARCHAR(45) NOT NULL DEFAULT '',
+                action VARCHAR(32) NOT NULL,
+                entity VARCHAR(40) NOT NULL,
+                entity_id INT UNSIGNED NULL,
+                event_id INT UNSIGNED NULL,
+                summary VARCHAR(255) NOT NULL DEFAULT '',
+                changes MEDIUMTEXT NULL,
+                KEY k_event (event_id, id),
+                KEY k_entity (entity, entity_id),
+                KEY k_created (created_at)
+            ) $E",
+            "ALTER TABLE " . t('leagues') . " ADD COLUMN logo MEDIUMTEXT NULL",
+        ],
     ];
 }
 

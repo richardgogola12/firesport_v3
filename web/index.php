@@ -10,7 +10,7 @@ if ($u):
 FS.crud('#crud', 'events', {
   title: 'Udalosti', icon: 'calendar-week',
   rowButtons: (r) =>
-    (r._can_edit ? `<a class="btn btn-sm btn-fs" href="event.php?id=${r.id}" title="Pokusy"><i class="bi bi-stopwatch"></i> <span class="d-none d-md-inline">Pokusy</span></a> `
+    (r._can_attempts ? `<a class="btn btn-sm btn-fs" href="event.php?id=${r.id}" title="Pokusy"><i class="bi bi-stopwatch"></i> <span class="d-none d-md-inline">Pokusy</span></a> `
                  : `<a class="btn btn-sm btn-outline-secondary" href="results.php?id=${r.id}" title="Výsledky"><i class="bi bi-eye"></i></a> `) +
     `<div class="btn-group"><button class="btn btn-sm btn-icon btn-light dropdown-toggle" data-bs-toggle="dropdown" title="Výstupy"><i class="bi bi-display"></i></button>` +
     `<ul class="dropdown-menu dropdown-menu-end">` +

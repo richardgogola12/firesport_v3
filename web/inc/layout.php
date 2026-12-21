@@ -76,6 +76,7 @@ function page_header(string $title, string $active = '', array $opts = []): void
       <ul class="navbar-nav me-auto gap-lg-1">
         <?= $nav('events', 'index.php', 'calendar-week', 'Udalosti') ?>
         <?= $nav('league', 'league.php', 'trophy', 'Liga') ?>
+        <?= $nav('teams', 'team.php', 'bar-chart-line', 'Družstvá') ?>
         <?php if ($u && $u['role'] === 'admin'): ?>
         <li class="nav-item dropdown">
           <a class="nav-link dropdown-toggle <?= $active === 'admin' ? 'active' : '' ?>" href="#" data-bs-toggle="dropdown"><i class="bi bi-gear"></i> Administrácia</a>
@@ -84,6 +85,8 @@ function page_header(string $title, string $active = '', array $opts = []): void
               <li><a class="dropdown-item" href="admin.php?e=<?= h($k) ?>"><i class="bi bi-<?= h($e['icon']) ?> me-2 text-fs"></i><?= h($e['title']) ?></a></li>
             <?php endforeach; ?>
             <li><hr class="dropdown-divider"></li>
+            <li><a class="dropdown-item" href="audit.php"><i class="bi bi-clock-history me-2 text-fs"></i>História zmien</a></li>
+            <li><a class="dropdown-item" href="backup.php"><i class="bi bi-database-down me-2 text-fs"></i>Záloha databázy</a></li>
             <li><a class="dropdown-item" href="update.php"><i class="bi bi-cloud-arrow-down me-2 text-fs"></i>Aktualizácia</a></li>
           </ul>
         </li>

@@ -74,6 +74,58 @@ window.FSEvent = (function () {
     });
   }
 
+  /* ---------- zapisovatelia ---------- */
+  async function openEditors() {
+    $('#mEditors').remove();
+    const $m = $(`<div class="modal fade" id="mEditors" tabindex="-1"><div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down"><div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-people text-fs me-2"></i>Zapisovatelia udalosti</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <p class="small text-muted">Zapisovateľ môže v tejto udalosti zapisovať časy, upravovať pokusy, poradie a základňu. Udalosť samotnú (názov, dátum, zmazanie) a zapisovateľov spravuješ iba ty.</p>
+        <form class="d-flex gap-2 mb-3" id="edAdd"><input class="form-control" name="username" placeholder="Prihlasovacie meno používateľa" autocomplete="off" autocapitalize="none" required><button class="btn btn-fs text-nowrap" type="submit"><i class="bi bi-person-plus"></i> Pridať</button></form>
+        <div id="edList"></div>
+      </div></div></div></div>`).appendTo(document.body);
+    const load = async () => {
+      const r = await FS.api('event_editors', { event_id: EV.id }, 'GET');
+      const $l = $m.find('#edList').empty();
+      if (!r.data.length) $l.html('<div class="text-muted small text-center py-3">Zatiaľ žiadni zapisovatelia</div>');
+      r.data.forEach(u => {
+        const $row = $(`<div class="acct-row">${FS.accountAvatar(u, 'md')}<span class="flex-grow-1 text-start lh-sm"><b class="d-block"></b><small class="text-muted"></small></span><button class="btn btn-icon btn-light text-danger" title="Odobrať"><i class="bi bi-person-dash"></i></button></div>`);
+        $row.find('b').text(u.name || u.username); $row.find('small').text('@' + u.username);
+        $row.find('button').on('click', async () => { try { await FS.api('event_editor_remove', { event_id: EV.id, user_id: u.id }); FS.toast('Zapisovateľ odobratý'); load(); } catch (e) { FS.err(e); } });
+        $l.append($row);
+      });
+    };
+    $m.find('#edAdd').on('submit', async (e) => {
+      e.preventDefault();
+      const $i = $m.find('[name=username]');
+      try { await FS.api('event_editor_add', { event_id: EV.id, username: $i.val().trim() }); $i.val(''); FS.toast('Zapisovateľ pridaný'); load(); } catch (er) { FS.err(er); }
+    });
+    try { await load(); } catch (e) { FS.err(e); return; }
+    const m = new bootstrap.Modal($m[0]); $m.on('hidden.bs.modal', () => { m.dispose(); $m.remove(); }); m.show();
+  }
+
+  /* ---------- história zmien ---------- */
+  async function openHistory() {
+    let r; try { r = await FS.api('event_history', { event_id: EV.id }, 'GET'); } catch (e) { FS.err(e); return; }
+    $('#mHistory').remove();
+    const $m = $(`<div class="modal fade" id="mHistory" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down"><div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-clock-history text-fs me-2"></i>História zmien</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body"><input type="search" class="form-control mb-2" placeholder="Hľadať (družstvo, používateľ…)"><div class="hist"></div></div></div></div></div>`).appendTo(document.body);
+    const $h = $m.find('.hist');
+    if (!r.data.length) $h.html('<div class="text-muted text-center py-4">Zatiaľ žiadne zmeny</div>');
+    r.data.forEach(x => {
+      const a = FS.auditActions[x.action] || [x.action, 'secondary', 'dot'];
+      $h.append(`<div class="hist-item" data-q="${FS.esc((x.user_name + ' ' + x.summary).toLowerCase())}"><span class="hist-dot text-${a[1]}"><i class="bi bi-${a[2]}"></i></span><div class="flex-grow-1 min-w-0">
+        <div class="d-flex flex-wrap gap-2 align-items-center"><b>${FS.esc(x.summary || a[0])}</b> ${FS.auditBadge(x.action)}</div>
+        <div class="small text-muted mb-1"><i class="bi bi-person"></i> ${FS.esc(x.user_name || '—')} · ${new Date(x.created_at.replace(' ', 'T')).toLocaleString('sk-SK')}</div>
+        ${x.changes ? FS.auditChanges(x.changes) : ''}</div></div>`);
+    });
+    $m.find('input[type=search]').on('input', function () { const q = this.value.toLowerCase(); $h.children('.hist-item').each(function () { $(this).toggle(!q || this.dataset.q.includes(q)); }); });
+    const m = new bootstrap.Modal($m[0]); $m.on('hidden.bs.modal', () => { m.dispose(); $m.remove(); }); m.show();
+  }
+  $(document).on('click', '#btnEditors', openEditors);
+  $(document).on('click', '#btnHistory', openHistory);
+
   async function setBase(id) {
     try { await FS.api('set_base', { event_id: EV.id, attempt_id: id }); dt.ajax.reload(null, false); } catch (e) { FS.err(e); }
   }

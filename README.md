@@ -26,6 +26,7 @@ Stiahne vetvu `main` z GitHubu, prepíše súbory (okrem `config.local.php` a `v
 ## Používatelia a oprávnenia
 - Registrácia (`register.php`) – vypnúť sa dá v `config.local.php`: `'registration' => false`.
 - Udalosť a všetko k nej (pokusy, časy, poradie, základňa, nastavenie live tabuľky) môže upravovať **iba používateľ, ktorý ju založil**, a administrátor. Ostatní vidia výsledky.
+- **Zapisovatelia**: autor udalosti môže na stránke pokusov (tlačidlo „Zapisovatelia“) pridať ďalších používateľov podľa prihlasovacieho mena. Zapisovateľ smie zapisovať časy, upravovať pokusy, poradie a základňu; udalosť samotnú a zoznam zapisovateľov spravuje iba autor (a admin).
 - Číselníky spravuje iba administrátor; v každom číselníku je **Import** z XLS/XLSX/CSV (hlavička = názvy stĺpcov, stĺpec ID = úprava existujúceho záznamu, inak nový; chyba v súbore = neuloží sa nič) a tlačidlo na stiahnutie vzoru.
 - **Viac účtov na zariadení** (ako na sociálnych sieťach): menu používateľa → Pridať účet / Prepnúť účet. Zariadenie si pamätá iba zoznam účtov (bez hesiel), prepnutie vždy vyžaduje heslo alebo odtlačok prsta – platí pre všetkých vrátane admina.
 - Všetky tabuľky majú **Export** – kopírovať, CSV, Excel, PDF, tlač (exportujú sa vyfiltrované riadky).
@@ -35,6 +36,10 @@ Stiahne vetvu `main` z GitHubu, prepíše súbory (okrem `config.local.php` a `v
 - CSRF token pre všetky zmeny, session cookie `HttpOnly` + `SameSite=Lax` + `Secure` na HTTPS.
 - Obmedzenie pokusov o prihlásenie (6 na meno / 20 na IP za 15 min) a registrácií (5 za hodinu z IP), pasca na roboty.
 - Bezpečnostné hlavičky (CSP, X-Frame-Options, nosniff, HSTS), validácia vstupov a cudzích kľúčov.
+
+## História zmien a záloha
+- Každá zmena pokusov, udalostí a číselníkov sa zapisuje do histórie (kto, kedy, IP, čo sa zmenilo pred → po). Pri udalosti tlačidlo „História“, celková história: Administrácia → História zmien (`audit.php`).
+- Záloha databázy: Administrácia → Záloha databázy (`backup.php`) – všetky tabuľky s prefixom aplikácie do `var/backup/db-RRRRMMDD-HHMMSS.sql.gz` (mimo dosahu webu, uchováva sa 20 posledných). Automaticky cez cron: `php /cesta/k/web/backup.php` alebo URL `backup.php?key=<update.cron_key>`. Obnova: súbor rozbaliť a importovať (phpMyAdmin → Import).
 
 ## Pravidlá výpočtu
 - Výsledný čas = väčší z časov LP / PP.
@@ -49,11 +54,12 @@ Stiahne vetvu `main` z GitHubu, prepíše súbory (okrem `config.local.php` a `v
 |---|---|
 | `index.php` | zoznam udalostí (prihlásený: správa udalostí) |
 | `event.php?id=` | pokusy – inline edit, modal, drag & drop poradia, základňa, rýchly zápis času |
-| `results.php?id=` | výsledková listina podľa kategórií, ligové body, tlač |
+| `results.php?id=` | výsledková listina podľa kategórií, ligové body, tlač; **PDF** s logom ligy a podpismi; **Zdieľať / QR** – QR kód a plagát pre divákov (`&live=1` = automatická obnova, banner „Na základni“) |
 | `league.php` | celková ligová tabuľka |
+| `team.php?id=` | štatistiky družstva – osobný rekord, priemer, úspešnosť, medaily, ligové body, najlepší LP/PP, graf vývoja času, všetky pokusy; filter podľa sezóny |
 | `live.php?id=` | live tabuľka (predvolene 6×5), nastaviteľná, 18 farebných tém + vlastná; parametre `cols, rows, mode, group, font, refresh, rotate, show` |
 | `overlay.php?id=` | stream overlay pre OBS (priehľadný), parametre `pos=top`, `scale=120`, `chroma=1`, `show=base,last,next` |
-| `admin.php?e=` | číselníky (len admin), import XLS/XLSX |
+| `admin.php?e=` | číselníky (len admin), import XLS/XLSX; logo ligy sa nahrá v „Ligy“ (PNG/JPG/WebP) |
 | `cookies.php` | informácie o cookies |
 
 ## PWA

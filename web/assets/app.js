@@ -201,6 +201,265 @@
     }];
   };
 
+  /* ---------- História zmien ---------- */
+  FS.auditActions = { create: ['Pridanie', 'success', 'plus-circle'], update: ['Úprava', 'primary', 'pencil'], delete: ['Zmazanie', 'danger', 'trash'],
+    reorder: ['Poradie', 'secondary', 'arrow-down-up'], base: ['Základňa', 'warning', 'geo-fill'], config: ['Nastavenie', 'info', 'sliders'],
+    editor_add: ['Zapisovateľ +', 'success', 'person-plus'], editor_remove: ['Zapisovateľ −', 'danger', 'person-dash'], backup: ['Záloha', 'dark', 'database'] };
+  FS.auditBadge = (a) => { const x = FS.auditActions[a] || [a, 'secondary', 'dot']; return `<span class="badge rounded-pill text-bg-${x[1]}"><i class="bi bi-${x[2]}"></i> ${FS.esc(x[0])}</span>`; };
+  FS.auditChanges = (json) => {
+    let c; try { c = typeof json === 'string' ? JSON.parse(json || 'null') : json; } catch (e) { c = null; }
+    if (!c || !Object.keys(c).length) return '<span class="text-muted small">—</span>';
+    const v = (x) => x === null || x === undefined || x === '' ? '<span class="text-muted">∅</span>' : FS.esc(x === 1 ? 'áno' : x === 0 ? 'nie' : x);
+    return '<div class="audit-changes">' + Object.entries(c).filter(([k]) => !k.startsWith('_') && !['updated_at', 'created_at', 'last_login'].includes(k))
+      .map(([k, [b, a]]) => `<div><span class="ac-k">${FS.esc(k)}</span> <span class="ac-b">${v(b)}</span> <i class="bi bi-arrow-right-short"></i> <span class="ac-a">${v(a)}</span></div>`).join('') + '</div>';
+  };
+
+  /* ---------- Obrázok -> zmenšená data URL (logo ligy) ---------- */
+  FS.imageToDataUrl = (file, max = 600) => new Promise((resolve, reject) => {
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { reject(new Error('Povolené sú iba obrázky PNG, JPG alebo WebP.')); return; }
+    const fr = new FileReader();
+    fr.onerror = () => reject(new Error('Súbor sa nepodarilo prečítať.'));
+    fr.onload = () => { img.src = fr.result; };
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      let out = c.toDataURL('image/png');
+      if (out.length > 700000) out = c.toDataURL('image/jpeg', 0.88);
+      resolve(out);
+    };
+    img.onerror = () => reject(new Error('Obrázok sa nepodarilo načítať.'));
+    fr.readAsDataURL(file);
+  });
+
+  /* ---------- PDF výsledková listina (pdfmake) ---------- */
+  FS.resultsPdf = async function (d, btn) {
+    const $b = $(btn).prop('disabled', true);
+    try {
+      await FS.loadScript('assets/vendor/pdfmake.min.js');
+      await FS.loadScript('assets/vendor/vfs_fonts.js');
+      const RED = '#b91c1c', INK = '#0f172a', MUTED = '#64748b', LINE = '#cbd5e1';
+      let logo = d.logo;
+      // pdfmake nevie WebP – prevedieme na PNG cez canvas
+      if (logo && logo.startsWith('data:image/webp')) {
+        logo = await new Promise((res) => { const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; c.getContext('2d').drawImage(i, 0, 0); res(c.toDataURL('image/png')); }; i.onerror = () => res(null); i.src = d.logo; });
+      }
+      const hasLeague = !!d.league;
+      const head = (nc) => {
+        const h = [nc ? '#' : 'Miesto', 'Družstvo'];
+        if (nc) h.push('Kat.');
+        d.tts.forEach(t => h.push(t));
+        h.push('Výsledný čas', 'Verdikt');
+        if (hasLeague && !nc) h.push('Liga', 'Body');
+        return h.map((t, i) => ({ text: t, style: 'th', alignment: i === 1 ? 'left' : 'center' }));
+      };
+      const table = (rows, nc) => {
+        const body = [head(nc)];
+        rows.forEach(r => {
+          const row = [
+            { text: nc ? String(r.no) : (r.place ? r.place + '.' : ''), alignment: 'center', bold: !nc && r.place && r.place <= 3 },
+            { text: [{ text: r.team, bold: true }, r.note ? { text: '  ' + r.note, color: MUTED, fontSize: 7.5 } : ''] },
+          ];
+          if (nc) row.push({ text: r.cat, alignment: 'center' });
+          r.times.forEach(t => row.push({ text: t, alignment: 'center' }));
+          row.push({ text: r.final, alignment: 'center', bold: true }, { text: r.flag, alignment: 'center' });
+          if (hasLeague && !nc) row.push({ text: r.league ? (r.lplace ? r.lplace + '.' : '•') : '', alignment: 'center' }, { text: r.lpts, alignment: 'center', bold: true });
+          body.push(row);
+        });
+        const widths = body[0].map((c, i) => (i === 1 ? '*' : 'auto'));
+        return {
+          table: { headerRows: 1, widths, body, dontBreakRows: true },
+          layout: {
+            fillColor: (ri) => (ri === 0 ? '#f1f5f9' : ri % 2 === 0 ? '#fafafa' : null),
+            hLineWidth: (i, n) => (i === 0 || i === 1 || i === n.table.body.length ? 0.8 : 0.3),
+            vLineWidth: () => 0, hLineColor: () => LINE,
+            paddingTop: () => 3.5, paddingBottom: () => 3.5, paddingLeft: () => 5, paddingRight: () => 5,
+          },
+          margin: [0, 0, 0, 12],
+        };
+      };
+      const content = [];
+      content.push({
+        columns: [
+          logo ? { image: logo, fit: [78, 78], width: 86 } : { text: '', width: 0 },
+          { stack: [
+            d.league ? { text: d.league.toUpperCase(), color: RED, bold: true, fontSize: 9, characterSpacing: 1 } : '',
+            { text: 'VÝSLEDKOVÁ LISTINA', fontSize: 20, bold: true, color: INK, margin: [0, 2, 0, 2] },
+            { text: d.title + (d.title2 ? ' – ' + d.title2 : ''), fontSize: 13, bold: true },
+            { text: d.meta, color: MUTED, margin: [0, 2, 0, 0] },
+          ], width: '*' },
+        ], columnGap: 12,
+      });
+      content.push({ canvas: [{ type: 'line', x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 2, lineColor: RED }], margin: [0, 10, 0, 12] });
+      d.groups.forEach(g => {
+        content.push({ text: [{ text: g.name, bold: true, fontSize: 12 }, { text: '   ' + g.rows.length + ' družstiev', color: MUTED, fontSize: 8.5 }], margin: [0, 0, 0, 5] });
+        content.push(table(g.rows, false));
+      });
+      if (d.nc.length) {
+        content.push({ text: 'Mimo súťaž', bold: true, fontSize: 12, color: MUTED, margin: [0, 0, 0, 5] });
+        content.push(table(d.nc, true));
+      }
+      if (!d.groups.length && !d.nc.length) content.push({ text: 'Zatiaľ žiadne pokusy.', color: MUTED });
+      content.push({ text: 'Výsledný čas je väčší z časov ' + d.tts.join(' / ') + '. Pri rovnosti rozhoduje rýchlejší terč. Rovnaký výsledok = rovnaké miesto.', fontSize: 7.5, color: MUTED, margin: [0, 0, 0, 24] });
+      const sig = (label) => ({ stack: [{ canvas: [{ type: 'line', x1: 0, y1: 0, x2: 150, y2: 0, lineWidth: 0.7, lineColor: INK }] }, { text: label, fontSize: 8.5, color: MUTED, margin: [0, 3, 0, 0] }], alignment: 'center' });
+      content.push({
+        unbreakable: true,
+        stack: [
+          { text: `V ${d.place || '........................'} dňa ${d.date}`, margin: [0, 0, 0, 36] },
+          { columns: [sig('Hlavný rozhodca'), sig('Zapisovateľ'), sig('Za organizátora')], columnGap: 20 },
+        ],
+      });
+      const printed = new Date().toLocaleString('sk-SK');
+      const doc = {
+        pageSize: 'A4', pageMargins: [40, 36, 40, 44],
+        info: { title: 'Výsledková listina – ' + d.title },
+        defaultStyle: { fontSize: 9, color: INK },
+        styles: { th: { bold: true, fontSize: 8, color: '#334155' } },
+        content,
+        footer: (page, pages) => ({ columns: [{ text: 'Vytlačené ' + printed + ' · Firesport', color: MUTED, fontSize: 7.5 }, { text: 'Strana ' + page + ' / ' + pages, alignment: 'right', color: MUTED, fontSize: 7.5 }], margin: [40, 14, 40, 0] }),
+      };
+      pdfMake.createPdf(doc).download(d.file);
+    } catch (err) { FS.err(err); }
+    finally { $b.prop('disabled', false); }
+  };
+
+  /* ---------- Zdieľanie výsledkov – QR kód ---------- */
+  FS.qrSvg = function (text, cell = 6) {
+    const qr = qrcode(0, 'M');
+    qr.addData(text); qr.make();
+    return qr.createSvgTag({ cellSize: cell, margin: 2, scalable: true });
+  };
+  FS.shareQr = function (s) {
+    const svg = FS.qrSvg(s.url);
+    const $m = $(`<div class="modal fade" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-qr-code text-fs me-2"></i>Výsledky naživo</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body text-center">
+        <div class="small text-muted mb-2">Diváci naskenujú kód mobilom a uvidia priebežné výsledky, ktoré sa samé obnovujú.</div>
+        <div class="qr-box mx-auto">${svg}</div>
+        <div class="fw-bold mt-2">${FS.esc(s.title)}</div><div class="small text-muted">${FS.esc(s.date)}</div>
+        <div class="input-group mt-3"><input class="form-control form-control-sm" readonly value="${FS.esc(s.url)}"><button class="btn btn-outline-dark btn-sm" data-copy><i class="bi bi-clipboard"></i> Kopírovať</button></div>
+      </div>
+      <div class="modal-footer flex-wrap gap-2">
+        ${navigator.share ? '<button class="btn btn-outline-dark" data-native><i class="bi bi-share"></i> Zdieľať</button>' : ''}
+        <button class="btn btn-outline-dark" data-png><i class="bi bi-download"></i> Stiahnuť QR</button>
+        <button class="btn btn-fs" data-poster><i class="bi bi-printer"></i> Tlačiť plagát</button>
+      </div></div></div></div>`).appendTo('body');
+    const modal = new bootstrap.Modal($m[0]);
+    $m.on('hidden.bs.modal', () => $m.remove());
+    $m.find('[data-copy]').on('click', async function () {
+      try { await navigator.clipboard.writeText(s.url); } catch (e) { $m.find('input').trigger('select'); document.execCommand('copy'); }
+      $(this).html('<i class="bi bi-check2"></i> Skopírované');
+    });
+    $m.find('[data-native]').on('click', () => navigator.share({ title: s.title, text: 'Výsledky naživo – ' + s.title, url: s.url }).catch(() => {}));
+    $m.find('[data-png]').on('click', () => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas'); c.width = c.height = 1024;
+        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 1024, 1024); x.drawImage(img, 0, 0, 1024, 1024);
+        const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = 'vysledky-qr.png'; a.click();
+      };
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('<svg ', '<svg width="1024" height="1024" '));
+    });
+    $m.find('[data-poster]').on('click', () => {
+      const w = window.open('', '_blank');
+      if (!w) { FS.toast('Prehliadač zablokoval nové okno.', 'danger'); return; }
+      w.document.write(`<!doctype html><html lang="sk"><head><meta charset="utf-8"><title>${FS.esc(s.title)} – QR</title><style>
+        @page{size:A4;margin:14mm}body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center;color:#0f172a;margin:0}
+        .k{color:#c81e1e;font-weight:800;letter-spacing:.12em;text-transform:uppercase;font-size:20px;margin-top:10mm}
+        h1{font-size:40px;margin:6mm 0 2mm}.d{font-size:20px;color:#475569}.q{width:120mm;height:120mm;margin:12mm auto 6mm}.q svg{width:100%;height:100%}
+        .h{font-size:22px;font-weight:600}.u{font-size:14px;color:#64748b;word-break:break-all;margin-top:4mm}</style></head><body>
+        <div class="k">🔥 Výsledky naživo</div><h1>${FS.esc(s.title)}</h1><div class="d">${FS.esc(s.date)}</div>
+        <div class="q">${svg}</div><div class="h">Naskenuj mobilom a sleduj poradie priebežne</div><div class="u">${FS.esc(s.url)}</div>
+        <script>setTimeout(function(){window.print()},300)<\/script></body></html>`);
+      w.document.close();
+    });
+    modal.show();
+  };
+
+  /* ---------- Graf vývoja času (inline SVG) ---------- */
+  // Kategoriálne farby v pevnom poradí – farba patrí kategórii, nie poradiu
+  FS.seriesColors = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
+  FS.trendChart = function (el, legendEl, points) {
+    const fmt = (v) => Number(v).toFixed(2).replace('.', ',');
+    const dfmt = (d) => new Date(d + 'T00:00:00').toLocaleDateString('sk-SK');
+    if (!points.length) { el.innerHTML = '<div class="text-muted small p-4 text-center">Zatiaľ žiadne platné pokusy.</div>'; return; }
+    const sMap = {};
+    points.forEach(p => { (sMap[p.k] = sMap[p.k] || { key: p.k, name: p.c, sort: p.s, pts: [] }).pts.push(p); });
+    const series = Object.values(sMap).sort((a, b) => a.sort.localeCompare(b.sort));
+    series.forEach((s, i) => { s.color = FS.seriesColors[i % FS.seriesColors.length]; s.pts.sort((a, b) => a.d.localeCompare(b.d)); });
+    if (legendEl) legendEl.innerHTML = series.length > 1 ? series.map(s => `<span class="lg-item"><span class="lg-sw" style="background:${s.color}"></span>${FS.esc(s.name)}</span>`).join('') : '';
+    const best = points.reduce((b, p) => (!b || p.v < b.v ? p : b), null);
+    const tip = document.createElement('div');
+    tip.className = 'chart-tip';
+    const draw = () => {
+      const W = Math.max(300, el.clientWidth), H = W < 520 ? 230 : 280;
+      const m = { l: 44, r: 16, t: 22, b: 30 };
+      const ts = points.map(p => new Date(p.d + 'T00:00:00').getTime());
+      let x0 = Math.min(...ts), x1 = Math.max(...ts);
+      if (x0 === x1) { x0 -= 864e5 * 15; x1 += 864e5 * 15; }
+      const pad = (x1 - x0) * 0.04; x0 -= pad; x1 += pad;
+      const vs = points.map(p => p.v);
+      let y0 = Math.min(...vs), y1 = Math.max(...vs);
+      const span = Math.max(1, y1 - y0);
+      const step = [0.5, 1, 2, 5, 10, 20, 50].find(s => span / s <= 6) || 100;
+      y0 = Math.floor((y0 - span * 0.08) / step) * step; y1 = Math.ceil((y1 + span * 0.08) / step) * step;
+      if (y0 < 0) y0 = 0;
+      const X = (t) => m.l + (t - x0) / (x1 - x0) * (W - m.l - m.r);
+      const Y = (v) => m.t + (y1 - v) / (y1 - y0) * (H - m.t - m.b);
+      let g = '';
+      for (let v = y0; v <= y1 + 1e-9; v += step) {
+        g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" class="ch-grid"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end" class="ch-ax">${String(+v.toFixed(1)).replace('.', ',')} s</text>`;
+      }
+      // osi X: maximálne ~6 dátumov z unikátnych dátumov pokusov
+      const uniq = [...new Set(points.map(p => p.d))].sort();
+      const every = Math.ceil(uniq.length / Math.max(2, Math.floor((W - m.l - m.r) / 90)));
+      uniq.forEach((d, i) => {
+        if (i % every) return;
+        const x = X(new Date(d + 'T00:00:00').getTime());
+        g += `<text x="${x}" y="${H - 8}" text-anchor="middle" class="ch-ax">${new Date(d + 'T00:00:00').toLocaleDateString('sk-SK', { day: 'numeric', month: 'numeric' })}</text>`;
+      });
+      g += `<line x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}" class="ch-base"/>`;
+      let lines = '', dots = '', hits = '';
+      const all = [];
+      series.forEach(s => {
+        const pts = s.pts.map(p => ({ p, x: X(new Date(p.d + 'T00:00:00').getTime()), y: Y(p.v), s }));
+        if (pts.length > 1) lines += `<polyline points="${pts.map(q => q.x + ',' + q.y).join(' ')}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+        pts.forEach(q => {
+          dots += `<circle cx="${q.x}" cy="${q.y}" r="5" fill="${q.p.comp ? s.color : '#fff'}" stroke="${q.p.comp ? '#fff' : s.color}" stroke-width="2"/>`;
+          all.push(q);
+        });
+      });
+      all.forEach((q, i) => { hits += `<circle cx="${q.x}" cy="${q.y}" r="14" fill="transparent" data-i="${i}"/>`; });
+      const bq = all.find(q => q.p === best);
+      let lab = '';
+      if (bq) {
+        const anchor = bq.x > W - 110 ? 'end' : bq.x < m.l + 60 ? 'start' : 'middle';
+        lab = `<text x="${bq.x}" y="${bq.y + 20}" text-anchor="${anchor}" class="ch-lab">★ rekord ${fmt(best.v)}</text>`;
+      }
+      el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Vývoj výsledného času">${g}${lines}${dots}${lab}<line class="ch-cross" y1="${m.t}" y2="${H - m.b}" x1="-10" x2="-10"/>${hits}</svg>`;
+      el.appendChild(tip);
+      const svg = el.querySelector('svg'), cross = svg.querySelector('.ch-cross');
+      svg.querySelectorAll('[data-i]').forEach(c => {
+        const q = all[+c.dataset.i];
+        const show = () => {
+          cross.setAttribute('x1', q.x); cross.setAttribute('x2', q.x);
+          tip.innerHTML = `<div class="fw-bold"><span class="lg-sw" style="background:${q.s.color}"></span>${fmt(q.p.v)} s${q.p === best ? ' ★' : ''}</div><div>${FS.esc(q.p.e)}</div><div class="text-muted">${dfmt(q.p.d)} · ${FS.esc(q.p.q)} · ${FS.esc(q.p.c)}${q.p.p ? ' · ' + q.p.p + '. miesto' : ''}${q.p.comp ? '' : ' · mimo súťaž'}</div>`;
+          tip.style.display = 'block';
+          const tw = tip.offsetWidth;
+          tip.style.left = Math.min(Math.max(0, q.x - tw / 2), W - tw) + 'px';
+          tip.style.top = (q.y > 110 ? q.y - tip.offsetHeight - 12 : q.y + 14) + 'px';
+        };
+        c.addEventListener('mouseenter', show);
+        c.addEventListener('click', show);
+        c.addEventListener('mouseleave', () => { tip.style.display = 'none'; cross.setAttribute('x1', -10); cross.setAttribute('x2', -10); });
+      });
+    };
+    draw();
+    let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(draw, 150); });
+  };
+
   /* ---------- Generický CRUD (číselníky, udalosti) ---------- */
   FS.crud = async function (wrap, entity, opts = {}) {
     const def = (await FS.api('entity_def', { entity }, 'GET')).def;
@@ -231,10 +490,12 @@
         if (f.type === 'bool') return Number(data) ? 'áno' : 'nie';
         if (f.type === 'select') return row[f.name + '__label'] ?? '';
         if (f.type === 'date' && data) return new Date(data + 'T00:00:00').toLocaleDateString('sk-SK');
+        if (f.type === 'image') return data ? '(obrázok)' : '';
         return data ?? '';
       }
       if (type === 'filter' && f.type === 'bool') return data ? '1' : '0';
       if (type === 'filter' && f.type === 'date' && data) return data + ' ' + new Date(data + 'T00:00:00').toLocaleDateString('sk-SK');
+      if (f.type === 'image') return type === 'display' ? (data && /^data:image\/(png|jpeg|webp);base64,/.test(data) ? `<img src="${FS.esc(data)}" class="ent-thumb" alt="">` : '<span class="text-muted small">—</span>') : (data ? 'áno' : '');
       if (type !== 'display') return f.type === 'select' ? row[f.name + '__label'] : data;
       if (f.type === 'bool') return data ? '<i class="bi bi-check-circle-fill text-success"></i>' : '<i class="bi bi-circle text-muted"></i>';
       if (f.type === 'select') {
@@ -245,7 +506,7 @@
       return FS.esc(data);
     };
     const canRow = (row) => !def.owned || row._can_edit;
-    const columns = listFields.map((f, i) => ({ data: f.name, render: render(f), className: f.readonly ? '' : 'editable', defaultContent: '', responsivePriority: i < 2 ? 1 : 10 + i }));
+    const columns = listFields.map((f, i) => ({ data: f.name, render: render(f), className: f.readonly || f.type === 'image' ? '' : 'editable', orderable: f.type !== 'image', defaultContent: '', responsivePriority: i < 2 ? 1 : 10 + i }));
     if (def.owned) columns.push({ data: '_owner', defaultContent: '', className: 'text-muted small', render: (d) => FS.esc(d), responsivePriority: 50 });
     columns.push({
       data: null, orderable: false, className: 'text-end text-nowrap no-export', responsivePriority: 2, render: (d, t, row) =>
@@ -264,6 +525,7 @@
       if (!f) return c.data === '_owner' ? { type: 'text' } : null;
       if (f.type === 'select') return { type: 'select', options: f.options };
       if (f.type === 'bool') return { type: 'bool' };
+      if (f.type === 'image') return null;
       return { type: f.type === 'date' ? 'date' : 'text' };
     }));
     if (def.owned) {
@@ -315,6 +577,20 @@
             $i = $('<select class="form-select">').attr({ id, name: f.name });
             $i.append('<option value=""></option>');
             f.options.forEach(o => $i.append($('<option>').val(o.id).text(o.text)));
+          } else if (f.type === 'image') {
+            $i = $('<input type="hidden">').attr({ id, name: f.name });
+            const $pv = $('<div class="img-field"><div class="img-prev"></div><div class="d-flex gap-2 flex-wrap"><label class="btn btn-light btn-sm mb-0"><i class="bi bi-upload"></i> Vybrať obrázok<input type="file" accept="image/png,image/jpeg,image/webp" hidden></label><button type="button" class="btn btn-light btn-sm text-danger" data-clear><i class="bi bi-x-lg"></i> Odstrániť</button></div><div class="form-text">PNG, JPG alebo WebP. Obrázok sa automaticky zmenší.</div></div>');
+            const show = (val) => { $i.val(val || ''); $pv.find('.img-prev').html(val ? `<img src="${FS.esc(val)}" alt="">` : '<span class="text-muted small">Bez obrázka</span>'); };
+            $pv.find('[data-clear]').on('click', () => show(''));
+            $pv.find('input[type=file]').on('change', async function () {
+              const file = this.files[0]; if (!file) return;
+              try { show(await FS.imageToDataUrl(file, 600)); } catch (err) { FS.err(err); }
+              this.value = '';
+            });
+            setTimeout(() => show(v), 0);
+            $g.append($i, $pv);
+            $b.append($g);
+            return;
           } else if (f.type === 'textarea') {
             $i = $('<textarea class="form-control" rows="3">').attr({ id, name: f.name });
           } else {

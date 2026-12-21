@@ -27,7 +27,7 @@ function res_table(array $rows, array $tts, bool $hasLeague, bool $nonComp = fal
       <?php foreach ($rows as $r): ?>
         <tr>
           <td class="text-center"><?= $nonComp ? (int)$r['start_no'] : ($r['place'] ? '<span class="place-badge place-' . (int)$r['place'] . '">' . (int)$r['place'] . '</span>' : '') ?></td>
-          <td class="fw-semibold"><?= h($r['team_display']) ?><?php if ($r['note']): ?> <small class="text-muted">(<?= h($r['note']) ?>)</small><?php endif; ?>
+          <td class="fw-semibold"><?= $r['team_id'] ? '<a class="team-link" href="team.php?id=' . (int)$r['team_id'] . '">' . h($r['team_display']) . '</a>' : h($r['team_display']) ?><?php if ($r['note']): ?> <small class="text-muted">(<?= h($r['note']) ?>)</small><?php endif; ?>
             <div class="d-sm-none small text-muted fw-normal tabular"><?= h(implode(' · ', array_map(fn($tt) => $tt['code'] . ' ' . fmt_time($r['times'][$tt['id']] ?? null), $tts))) ?></div></td>
           <?php if ($nonComp): ?><td><?= h(($r['sex_code'] ?? '') . ' ' . ($r['categ_code'] ?? '')) ?></td><?php endif; ?>
           <?php foreach ($tts as $tt): ?><td class="text-end time-cell d-none d-sm-table-cell"><?= h(fmt_time($r['times'][$tt['id']] ?? null)) ?></td><?php endforeach; ?>
@@ -49,10 +49,31 @@ function res_table(array $rows, array $tts, bool $hasLeague, bool $nonComp = fal
 $kick = h(date('j. n. Y', strtotime($ev['event_date']))) . ' · ' . h($ev['event_type_name']) . ($ev['place'] ? ' · <i class="bi bi-geo-alt"></i> ' . h($ev['place']) : '');
 $sub = h($ev['name1']) . ($ev['name2'] ? ' <span class="opacity-75">· ' . h($ev['name2']) . '</span>' : '') . ($hasLeague ? '<br><span class="ph-badge"><i class="bi bi-trophy-fill text-warning"></i> ' . h($ev['league_name'] . ' ' . $ev['season_year']) . '</span>' : '');
 $act = (can_edit_event($id) ? '<a class="btn btn-outline-dark" href="event.php?id=' . $id . '"><i class="bi bi-stopwatch"></i> Pokusy</a>' : '')
+    . '<button class="btn btn-fs" id="btnShare"><i class="bi bi-qr-code"></i> <span class="d-none d-sm-inline">Zdieľať / QR</span></button>'
+    . '<button class="btn btn-outline-dark" id="btnPdf"><i class="bi bi-file-earmark-pdf"></i> <span class="d-none d-sm-inline">PDF</span></button>'
     . '<button class="btn btn-outline-dark" data-print><i class="bi bi-printer"></i> <span class="d-none d-sm-inline">Tlačiť</span></button>'
     . '<div class="form-check form-switch align-self-center ms-1"><input class="form-check-input" type="checkbox" id="autoRef"><label class="form-check-label small" for="autoRef">Auto obnova</label></div>';
 page_hero('Výsledková listina', $sub, 'list-ol', $kick, '<div class="no-print d-flex gap-2 flex-wrap align-items-center">' . $act . '</div>');
 ?>
+
+<?php
+// kto je práve na základni (pre divákov na mobile)
+$baseRow = null; $nextRows = [];
+if (!empty($ev['base_attempt_id'])) {
+    $allA = event_attempts($id);
+    foreach ($allA as $a) if ((int)$a['id'] === (int)$ev['base_attempt_id'] && $a['is_pending']) $baseRow = $a;
+    if ($baseRow) $nextRows = next_attempts($allA, (int)$baseRow['id'], 2);
+}
+if ($baseRow): ?>
+<div class="base-banner mb-3">
+  <span class="live-dot"></span>
+  <div class="flex-grow-1 min-w-0">
+    <div class="bb-label">Na základni</div>
+    <div class="bb-team text-truncate"><?= h($baseRow['team_display']) ?> <small><?= h(trim(($baseRow['sex_name'] ?? '') . ' ' . ($baseRow['categ_name'] ?? ''))) ?></small></div>
+  </div>
+  <?php if ($nextRows): ?><div class="bb-next d-none d-sm-block"><div class="bb-label">Pripravuje sa</div><?= h(implode(', ', array_column($nextRows, 'team_display'))) ?></div><?php endif; ?>
+</div>
+<?php endif; ?>
 
 <ul class="nav nav-pills mb-3 no-print">
   <li class="nav-item"><a class="nav-link <?= $filter === '' ? 'active' : '' ?>" href="?id=<?= $id ?>">Všetko</a></li>
@@ -81,8 +102,44 @@ page_hero('Výsledková listina', $sub, 'list-ol', $kick, '<div class="no-print 
 <?php endif; ?>
 <div class="small text-muted">Výsledný čas je väčší z časov <?= h(implode(' / ', array_column($tts, 'code'))) ?>. Pri rovnosti rozhoduje rýchlejší terč.</div>
 <?php
-page_footer([], <<<'JS'
+$shareJs = 'const SHARE = ' . json_encode([
+    'url' => base_url() . '/results.php?id=' . $id . '&live=1',
+    'title' => $ev['name1'] . ($ev['name2'] ? ' – ' . $ev['name2'] : ''),
+    'date' => date('j. n. Y', strtotime($ev['event_date'])) . ($ev['place'] ? ' · ' . $ev['place'] : ''),
+], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . ";\n";
+// podklady pre PDF výsledkovú listinu (logo ligy, kategórie, časy)
+$logo = null;
+if ($hasLeague) {
+    $logo = q('SELECT l.logo FROM ' . t('league_seasons') . ' ls JOIN ' . t('leagues') . ' l ON l.id=ls.league_id WHERE ls.id=?', [$ev['league_season_id']])->fetchColumn() ?: null;
+    if ($logo && !preg_match('#^data:image/(png|jpeg|webp);base64,#', $logo)) $logo = null;
+}
+$pdfRow = function (array $r, bool $nc) use ($tts) {
+    return [
+        'place' => $nc ? null : $r['place'], 'no' => (int)$r['start_no'], 'team' => $r['team_display'], 'note' => (string)$r['note'],
+        'cat' => trim(($r['sex_code'] ?? '') . ' ' . ($r['categ_code'] ?? '')),
+        'times' => array_map(fn($tt) => fmt_time($r['times'][$tt['id']] ?? null), $tts),
+        'final' => $r['ranked'] ? fmt_time($r['final_time']) : '', 'flag' => (string)$r['flag_code'],
+        'league' => (int)$r['is_league'], 'lplace' => $r['league_place'] ?? null,
+        'lpts' => isset($r['league_points']) && $r['league_place'] ? rtrim(rtrim(number_format((float)$r['league_points'], 2, ',', ''), '0'), ',') : '',
+    ];
+};
+$pdf = [
+    'title' => $ev['name1'], 'title2' => (string)$ev['name2'],
+    'meta' => implode(' · ', array_filter([date('j. n. Y', strtotime($ev['event_date'])), $ev['place'], $ev['event_type_name']])),
+    'date' => date('j. n. Y', strtotime($ev['event_date'])), 'place' => (string)$ev['place'],
+    'league' => $hasLeague ? $ev['league_name'] . ' ' . $ev['season_year'] : '', 'logo' => $logo,
+    'tts' => array_column($tts, 'code'),
+    'groups' => array_values(array_map(fn($g) => ['name' => $g['sex_name'] . ' – ' . $g['categ_name'], 'rows' => array_map(fn($r) => $pdfRow($r, false), $g['rows'])],
+        array_filter($res['groups'], fn($g) => $filter === '' || $filter === $g['key']))),
+    'nc' => $filter === '' ? array_map(fn($r) => $pdfRow($r, true), $res['non_competitive']) : [],
+    'file' => 'vysledky-' . $ev['event_date'] . '-' . $id . '.pdf',
+];
+$shareJs .= 'const PDFDATA = ' . json_encode($pdf, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . ";\n";
+page_footer(['vendor/qrcode.min.js'], $shareJs . <<<'JS'
+$('#btnPdf').on('click', function () { FS.resultsPdf(PDFDATA, this); });
 const k = 'fs3_autoref';
+if (new URLSearchParams(location.search).get('live') === '1' && localStorage.getItem(k) === null) localStorage.setItem(k, '1');
 $('#autoRef').prop('checked', localStorage.getItem(k) === '1').on('change', function () { localStorage.setItem(k, this.checked ? '1' : '0'); });
+$('#btnShare').on('click', () => FS.shareQr(SHARE));
 setInterval(() => { if ($('#autoRef').is(':checked')) location.reload(); }, 15000);
 JS);

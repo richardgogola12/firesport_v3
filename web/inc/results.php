@@ -50,6 +50,28 @@ function attempt_recalc(int $attemptId): void
 }
 
 /** Všetky pokusy udalosti so všetkými údajmi, v štartovom poradí */
+/** Čitateľný stav pokusu pre históriu zmien */
+function attempt_snapshot(int $id): ?array
+{
+    $r = q('SELECT a.event_id, a.team_label, a.is_league, a.is_competitive, a.is_paid, a.note, a.final_time, a.sort_order,
+            tm.name AS team, s.code AS sex, c.code AS categ, f.code AS flag
+        FROM ' . t('attempts') . ' a
+        LEFT JOIN ' . t('teams') . ' tm ON tm.id=a.team_id
+        LEFT JOIN ' . t('sex_types') . ' s ON s.id=a.sex_type_id
+        LEFT JOIN ' . t('categ_types') . ' c ON c.id=a.categ_type_id
+        LEFT JOIN ' . t('flag_types') . ' f ON f.id=a.flag_type_id WHERE a.id=?', [$id])->fetch();
+    if (!$r) return null;
+    $out = ['družstvo' => trim($r['team'] . ' ' . $r['team_label']), 'pohlavie' => $r['sex'], 'kategória' => $r['categ'],
+        'súťažný' => (int)$r['is_competitive'], 'ligový' => (int)$r['is_league'], 'štartovné' => (int)$r['is_paid'],
+        'verdikt' => $r['flag'], 'poznámka' => $r['note']];
+    foreach (q('SELECT tt.code, at.time_value FROM ' . t('attempt_times') . ' at JOIN ' . t('time_types') . ' tt ON tt.id=at.time_type_id WHERE at.attempt_id=? ORDER BY tt.sort_order', [$id])->fetchAll() as $t) {
+        $out[$t['code']] = $t['time_value'] === null ? null : fmt_time((float)$t['time_value']);
+    }
+    $out['výsledný čas'] = $r['final_time'] === null ? null : fmt_time((float)$r['final_time']);
+    $out['_event_id'] = (int)$r['event_id'];
+    return $out;
+}
+
 function event_attempts(int $eventId): array
 {
     $rows = q('SELECT a.*, tm.name AS team_name, tm.city AS team_city, tm.short_name AS team_short,
@@ -292,4 +314,98 @@ function next_attempts(array $attempts, ?int $baseId, int $count = 3): array
         if (count($out) >= $count) break;
     }
     return $out;
+}
+
+/**
+ * Štatistiky družstva: všetky pokusy družstva naprieč udalosťami (voliteľne iba v danom roku),
+ * s umiestnením v kategórii, ligovými bodmi a súhrnmi.
+ */
+function team_stats(int $teamId, int $year = 0): array
+{
+    $team = q('SELECT * FROM ' . t('teams') . ' WHERE id=?', [$teamId])->fetch();
+    if (!$team) return ['team' => null];
+    $years = array_map('intval', q('SELECT DISTINCT YEAR(e.event_date) FROM ' . t('attempts') . ' a JOIN ' . t('events') . ' e ON e.id=a.event_id
+        WHERE a.team_id=? ORDER BY 1 DESC', [$teamId])->fetchAll(PDO::FETCH_COLUMN));
+    $sql = 'SELECT DISTINCT e.id, e.name1, e.name2, e.event_date, e.place, et.name AS type_name, e.league_season_id
+        FROM ' . t('attempts') . ' a JOIN ' . t('events') . ' e ON e.id=a.event_id
+        LEFT JOIN ' . t('event_types') . ' et ON et.id=e.event_type_id
+        WHERE a.team_id=?';
+    $par = [$teamId];
+    if ($year) { $sql .= ' AND YEAR(e.event_date)=?'; $par[] = $year; }
+    $events = q($sql . ' ORDER BY e.event_date, e.id', $par)->fetchAll();
+    $rows = [];
+    foreach ($events as $ev) {
+        $res = event_results((int)$ev['id']);
+        $push = function (array $r, ?array $g) use (&$rows, $ev, $teamId) {
+            if ((int)$r['team_id'] !== $teamId) return;
+            $rows[] = [
+                'id' => (int)$r['id'],
+                'event_id' => (int)$ev['id'],
+                'event' => trim($ev['name1'] . ($ev['name2'] ? ' – ' . $ev['name2'] : '')),
+                'type' => $ev['type_name'],
+                'date' => $ev['event_date'],
+                'squad' => $r['team_display'],
+                'cat_key' => ($r['sex_type_id'] ?: 0) . '-' . ($r['categ_type_id'] ?: 0),
+                'cat' => trim(($r['sex_name'] ?? '-') . ' – ' . ($r['categ_name'] ?? '-')),
+                'cat_sort' => sprintf('%03d-%03d', (int)($r['sex_sort'] ?? 99), (int)($r['categ_sort'] ?? 99)),
+                'competitive' => (int)$r['is_competitive'],
+                'league' => (int)$r['is_league'],
+                'times' => $r['times'],
+                'final' => $r['ranked'] ? $r['final_time'] : null,
+                'flag' => $r['flag_code'], 'flag_name' => $r['flag_name'], 'flag_color' => $r['flag_color'],
+                'pending' => (int)$r['is_pending'],
+                'place' => $g ? $r['place'] : null,
+                'of' => $g ? count($g['rows']) : null,
+                'league_points' => $g ? $r['league_points'] : null,
+            ];
+        };
+        foreach ($res['groups'] as $g) foreach ($g['rows'] as $r) $push($r, $g);
+        foreach ($res['non_competitive'] as $r) $push($r, null);
+    }
+    // súhrn
+    $done = array_values(array_filter($rows, fn($r) => !$r['pending']));
+    $valid = array_values(array_filter($rows, fn($r) => $r['final'] !== null));
+    $best = null;
+    foreach ($valid as $r) if ($best === null || $r['final'] < $best['final']) $best = $r;
+    $bestTT = [];
+    foreach (time_types() as $tt) {
+        $b = null;
+        foreach ($valid as $r) {
+            $v = $r['times'][$tt['id']] ?? null;
+            if ($v !== null && ($b === null || $v < $b['v'])) $b = ['v' => $v, 'event' => $r['event'], 'date' => $r['date']];
+        }
+        $bestTT[] = ['code' => $tt['code'], 'name' => $tt['name'], 'best' => $b];
+    }
+    $cats = [];
+    foreach ($valid as $r) {
+        $k = $r['cat_key'];
+        if (!isset($cats[$k])) $cats[$k] = ['key' => $k, 'name' => $r['cat'], 'sort' => $r['cat_sort'], 'n' => 0, 'sum' => 0.0, 'best' => null];
+        $cats[$k]['n']++;
+        $cats[$k]['sum'] += $r['final'];
+        if ($cats[$k]['best'] === null || $r['final'] < $cats[$k]['best']['final']) $cats[$k]['best'] = $r;
+    }
+    uasort($cats, fn($a, $b) => strcmp($a['sort'], $b['sort']));
+    $medals = [1 => 0, 2 => 0, 3 => 0];
+    $points = 0.0;
+    foreach ($rows as $r) {
+        if ($r['place'] && $r['place'] <= 3) $medals[$r['place']]++;
+        $points += (float)($r['league_points'] ?? 0);
+    }
+    return [
+        'team' => $team,
+        'years' => $years,
+        'rows' => $rows,
+        'summary' => [
+            'attempts' => count($done),
+            'valid' => count($valid),
+            'success' => count($done) ? round(100 * count($valid) / count($done)) : null,
+            'avg' => $valid ? array_sum(array_column($valid, 'final')) / count($valid) : null,
+            'best' => $best,
+            'best_tt' => $bestTT,
+            'medals' => $medals,
+            'league_points' => $points,
+            'events' => count($events),
+            'cats' => array_values($cats),
+        ],
+    ];
 }

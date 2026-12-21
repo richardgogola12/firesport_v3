@@ -174,7 +174,46 @@ function can_edit_event(int $eventId): bool
     if (!$u) return false;
     if ($u['role'] === 'admin') return true;
     $owner = q('SELECT created_by FROM ' . t('events') . ' WHERE id=?', [$eventId])->fetchColumn();
-    return $owner !== false && (int)$owner === (int)$u['id'];
+    if ($owner === false) return false;
+    if ((int)$owner === (int)$u['id']) return true;
+    // pridaný zapisovateľ (pomocník autora)
+    try {
+        return (bool)q('SELECT 1 FROM ' . t('event_editors') . ' WHERE event_id=? AND user_id=?', [$eventId, (int)$u['id']])->fetchColumn();
+    } catch (Throwable $e) { return false; }
+}
+
+/** Je používateľ autorom udalosti (alebo admin)? – iba ten spravuje zapisovateľov a udalosť samotnú */
+function is_event_owner(int $eventId): bool
+{
+    $u = current_user();
+    if (!$u) return false;
+    if ($u['role'] === 'admin') return true;
+    return (int)q('SELECT created_by FROM ' . t('events') . ' WHERE id=?', [$eventId])->fetchColumn() === (int)$u['id'];
+}
+
+/** Zápis do histórie zmien. $before/$after = polia; uložia sa iba zmenené hodnoty. */
+function audit(string $action, string $entity, ?int $entityId, ?int $eventId, ?array $before, ?array $after, string $summary = ''): void
+{
+    try {
+        $changes = [];
+        if ($before !== null && $after !== null) {
+            foreach (array_unique(array_merge(array_keys($before), array_keys($after))) as $k) {
+                $b = $before[$k] ?? null; $a = $after[$k] ?? null;
+                if ((string)json_encode($b) !== (string)json_encode($a)) $changes[$k] = [$b, $a];
+            }
+            if (!$changes && $action === 'update') return; // nič sa nezmenilo
+        } elseif ($after !== null) {
+            foreach ($after as $k => $v) $changes[$k] = [null, $v];
+        } elseif ($before !== null) {
+            foreach ($before as $k => $v) $changes[$k] = [$v, null];
+        }
+        $u = current_user();
+        q('INSERT INTO ' . t('audit_log') . ' (user_id, user_name, ip, action, entity, entity_id, event_id, summary, changes) VALUES (?,?,?,?,?,?,?,?,?)', [
+            $u['id'] ?? null, $u ? ($u['name'] ?: $u['username']) : '', client_ip(), $action, $entity, $entityId, $eventId,
+            mb_substr($summary, 0, 255), $changes ? json_encode($changes, JSON_UNESCAPED_UNICODE) : null]);
+    } catch (Throwable $e) {
+        error_log('[firesport_v3] audit: ' . $e->getMessage());
+    }
 }
 
 function client_ip(): string

@@ -58,7 +58,23 @@ function need_event_owner(int $eventId): void
 {
     need_login();
     if (!q('SELECT id FROM ' . t('events') . ' WHERE id=?', [$eventId])->fetchColumn()) json_err('Udalosť neexistuje.', 404);
-    if (!can_edit_event($eventId)) json_err('Túto udalosť môže upravovať iba používateľ, ktorý ju založil.', 403);
+    if (!can_edit_event($eventId)) json_err('Túto udalosť môže upravovať iba jej autor alebo pridaný zapisovateľ.', 403);
+}
+
+function snap(int $attemptId): ?array
+{
+    $s = attempt_snapshot($attemptId);
+    if ($s) unset($s['_event_id']);
+    return $s;
+}
+
+function entity_row_snapshot(array $e, int $id): ?array
+{
+    $r = q('SELECT * FROM ' . t($e['name']) . ' WHERE id=?', [$id])->fetch();
+    if (!$r) return null;
+    unset($r['password_hash'], $r['live_config']);
+    if (array_key_exists('logo', $r)) $r['logo'] = $r['logo'] ? '(obrázok)' : null;
+    return $r;
 }
 
 function touch_last(int $eventId, int $attemptId): void
@@ -253,18 +269,27 @@ try {
                     json_err('Tento záznam môže upravovať iba jeho autor.', 403);
                 }
             }
+            $evOf = fn($id) => $e['name'] === 'events' ? $id : null;
             if ($action === 'entity_save') {
                 $id = inp('id') ? (int)inp('id') : null;
+                $before = $id ? entity_row_snapshot($e, $id) : null;
                 $id = entity_save($e, $id, (array)inp('data', []));
+                audit($before ? 'update' : 'create', $e['name'], $id, $evOf($id), $before, entity_row_snapshot($e, $id), $e['title']);
                 json_out(['ok' => true, 'id' => $id]);
             }
             if ($action === 'entity_field') {
                 $field = (string)inp('field');
                 if (!isset($e['fields'][$field])) json_err('Neznáme pole.');
-                entity_save($e, (int)inp('id'), [$field => inp('value')], true);
+                $id = (int)inp('id');
+                $before = entity_row_snapshot($e, $id);
+                entity_save($e, $id, [$field => inp('value')], true);
+                audit('update', $e['name'], $id, $evOf($id), $before, entity_row_snapshot($e, $id), $e['title']);
                 json_out(['ok' => true]);
             }
-            entity_delete($e, (int)inp('id'));
+            $id = (int)inp('id');
+            $before = entity_row_snapshot($e, $id);
+            entity_delete($e, $id);
+            audit('delete', $e['name'], $id, $evOf($id), $before, null, $e['title']);
             json_out(['ok' => true]);
 
         case 'entity_import':
@@ -323,9 +348,11 @@ try {
             }
             $fields['team_label'] = mb_substr($fields['team_label'], 0, 32);
             $fields['note'] = mb_substr($fields['note'], 0, 255);
+            $before = null;
             if ($id) {
                 $a = attempt_event_check($id);
                 $eid = (int)$a['event_id'];
+                $before = snap($id);
                 $sets = implode(',', array_map(fn($k) => "`$k`=?", array_keys($fields)));
                 q('UPDATE ' . t('attempts') . " SET $sets WHERE id=?", array_merge(array_values($fields), [$id]));
             } else {
@@ -341,6 +368,8 @@ try {
             $times = [];
             foreach (time_types() as $tt) if (array_key_exists('time_' . $tt['id'], $d)) $times[$tt['id']] = $d['time_' . $tt['id']];
             if ($times) { save_times($id, $times, !isset($d['flag_type_id']) || $d['flag_type_id'] === ''); touch_last($eid, $id); }
+            $after = snap($id);
+            audit($before ? 'update' : 'create', 'attempt', $id, $eid, $before, $after, 'Pokus: ' . ($after['družstvo'] ?? ''));
             json_out(['ok' => true, 'id' => $id]);
 
         case 'attempt_field':
@@ -349,9 +378,12 @@ try {
             $a = attempt_event_check($id);
             $field = (string)inp('field');
             $val = inp('value');
+            $before = snap($id);
+            $logField = function () use ($id, $a, $before) { $af = snap($id); audit('update', 'attempt', $id, (int)$a['event_id'], $before, $af, 'Pokus: ' . ($af['družstvo'] ?? '')); };
             if (preg_match('/^time_(\d+)$/', $field, $m)) {
                 save_times($id, [(int)$m[1] => $val]);
                 touch_last((int)$a['event_id'], $id);
+                $logField();
                 json_out(['ok' => true]);
             }
             $allowed = ['team_id' => 'int', 'team_label' => 'str', 'is_league' => 'bool', 'is_competitive' => 'bool', 'is_paid' => 'bool', 'categ_type_id' => 'int', 'sex_type_id' => 'int', 'flag_type_id' => 'int', 'note' => 'str'];
@@ -365,12 +397,15 @@ try {
             if (is_string($v)) $v = mb_substr($v, 0, $field === 'team_label' ? 32 : 255);
             q('UPDATE ' . t('attempts') . " SET `$field`=? WHERE id=?", [$v, $id]);
             if ($field === 'flag_type_id') touch_last((int)$a['event_id'], $id);
+            $logField();
             json_out(['ok' => true]);
 
         case 'attempt_delete':
             need_login();
             $id = (int)inp('id');
             $a = attempt_event_check($id);
+            $before = snap($id);
+            audit('delete', 'attempt', $id, (int)$a['event_id'], $before, null, 'Pokus: ' . ($before['družstvo'] ?? ''));
             q('DELETE FROM ' . t('attempt_times') . ' WHERE attempt_id=?', [$id]);
             q('DELETE FROM ' . t('attempts') . ' WHERE id=?', [$id]);
             q('UPDATE ' . t('events') . ' SET base_attempt_id=IF(base_attempt_id=?,NULL,base_attempt_id), last_attempt_id=IF(last_attempt_id=?,NULL,last_attempt_id) WHERE id=?', [$id, $id, $a['event_id']]);
@@ -385,6 +420,7 @@ try {
                 q('UPDATE ' . t('attempts') . ' SET sort_order=? WHERE id=? AND event_id=?', [$i + 1, $aid, $eid]);
             }
             db()->commit();
+            audit('reorder', 'attempt', null, $eid, null, null, 'Zmena štartového poradia');
             json_out(['ok' => true]);
 
         case 'attempts_bulk_add':
@@ -400,6 +436,7 @@ try {
                     $eid, $tid, ++$order, inp('is_league') ? 1 : 0, inp('is_competitive', 1) ? 1 : 0,
                     ((int)inp('categ_type_id')) ?: null, ((int)inp('sex_type_id')) ?: null, $flag, $u['id']]);
             }
+            audit('create', 'attempt', null, $eid, null, null, 'Hromadne pridané pokusy: ' . count($teamIds));
             json_out(['ok' => true, 'count' => count($teamIds)]);
 
         case 'set_base':
@@ -411,6 +448,7 @@ try {
                 if ((int)$a['event_id'] !== $eid) json_err('Pokus nepatrí do udalosti.');
             }
             q('UPDATE ' . t('events') . ' SET base_attempt_id=? WHERE id=?', [$aid, $eid]);
+            audit('base', 'attempt', $aid, $eid, null, null, $aid ? 'Na základňu: ' . (snap($aid)['družstvo'] ?? '') : 'Základňa vyprázdnená');
             json_out(['ok' => true]);
 
         case 'base_next':
@@ -428,7 +466,57 @@ try {
             need_event_owner($eid);
             $cfg = live_sanitize((array)inp('config', []));
             q('UPDATE ' . t('events') . ' SET live_config=? WHERE id=?', [json_encode($cfg, JSON_UNESCAPED_UNICODE), $eid]);
+            audit('config', 'event', $eid, $eid, null, null, 'Nastavenie live tabuľky');
             json_out(['ok' => true, 'config' => $cfg]);
+
+        /* ---------------- ZAPISOVATELIA UDALOSTI ---------------- */
+        case 'event_editors':
+            $eid = (int)inp('event_id');
+            need_event_owner($eid);
+            json_out(['ok' => true, 'is_owner' => is_event_owner($eid), 'data' => q('SELECT u.id, u.username, u.name, ee.created_at FROM ' . t('event_editors') . ' ee JOIN ' . t('users') . ' u ON u.id=ee.user_id WHERE ee.event_id=? ORDER BY u.name, u.username', [$eid])->fetchAll()]);
+
+        case 'event_editor_add':
+        case 'event_editor_remove':
+            $u = need_login();
+            $eid = (int)inp('event_id');
+            if (!is_event_owner($eid)) json_err('Zapisovateľov môže spravovať iba autor udalosti.', 403);
+            if ($action === 'event_editor_remove') {
+                $uid = (int)inp('user_id');
+                q('DELETE FROM ' . t('event_editors') . ' WHERE event_id=? AND user_id=?', [$eid, $uid]);
+                audit('editor_remove', 'event', $eid, $eid, null, null, 'Odobratý zapisovateľ #' . $uid);
+                json_out(['ok' => true]);
+            }
+            $un = trim((string)inp('username'));
+            $target = q('SELECT id, username, name FROM ' . t('users') . ' WHERE username=? AND active=1', [$un])->fetch();
+            if (!$target) json_err('Používateľ s týmto prihlasovacím menom neexistuje.');
+            $owner = (int)q('SELECT created_by FROM ' . t('events') . ' WHERE id=?', [$eid])->fetchColumn();
+            if ((int)$target['id'] === $owner) json_err('Autor udalosti už má všetky práva.');
+            q('INSERT IGNORE INTO ' . t('event_editors') . ' (event_id, user_id, added_by) VALUES (?,?,?)', [$eid, $target['id'], $u['id']]);
+            audit('editor_add', 'event', $eid, $eid, null, null, 'Pridaný zapisovateľ: ' . ($target['name'] ?: $target['username']));
+            json_out(['ok' => true]);
+
+        /* ---------------- HISTÓRIA ZMIEN ---------------- */
+        case 'event_history':
+            $eid = (int)inp('event_id');
+            need_event_owner($eid);
+            json_out(['ok' => true, 'data' => q('SELECT id, created_at, user_name, action, entity, entity_id, summary, changes FROM ' . t('audit_log') . ' WHERE event_id=? ORDER BY id DESC LIMIT 1000', [$eid])->fetchAll()]);
+
+        case 'audit_list':
+            need_admin();
+            json_out(['data' => q('SELECT al.id, al.created_at, al.user_name, al.ip, al.action, al.entity, al.entity_id, al.event_id, al.summary, al.changes, e.name1 AS event_name FROM ' . t('audit_log') . ' al LEFT JOIN ' . t('events') . ' e ON e.id=al.event_id ORDER BY al.id DESC LIMIT 5000')->fetchAll()]);
+
+        /* ---------------- ZÁLOHA DATABÁZY ---------------- */
+        case 'db_backup':
+            need_admin();
+            require __DIR__ . '/inc/backup.php';
+            $f = db_backup_create();
+            audit('backup', 'database', null, null, null, null, 'Záloha databázy: ' . basename($f));
+            json_out(['ok' => true, 'file' => basename($f), 'list' => db_backup_list()]);
+
+        case 'db_backup_list':
+            need_admin();
+            require __DIR__ . '/inc/backup.php';
+            json_out(['ok' => true, 'list' => db_backup_list()]);
 
         /* ---------------- VEREJNÉ VÝSTUPY ---------------- */
         case 'events_public':

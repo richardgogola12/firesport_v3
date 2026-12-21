@@ -68,6 +68,7 @@ function entities(): array
             'fields' => [
                 'name' => ['label' => 'Názov', 'type' => 'text', 'required' => true],
                 'short_name' => ['label' => 'Skratka', 'type' => 'text'],
+                'logo' => ['label' => 'Logo', 'type' => 'image'],
             ],
         ],
         'league_seasons' => [
@@ -189,6 +190,15 @@ function entity_cast(array $f, $v)
             if ($v === '' || $v === null) return null;
             if (!preg_match('/^\d{1,2}:\d{2}(:\d{2})?$/', (string)$v)) throw new RuntimeException('Neplatný čas.');
             return (string)$v;
+        case 'image':
+            // iba bitmapové obrázky ako data URL (žiadne SVG – mohlo by obsahovať skript)
+            if ($v === '' || $v === null) return null;
+            $v = (string)$v;
+            if (strlen($v) > 1000000) throw new RuntimeException('Obrázok je príliš veľký (max. cca 700 kB).');
+            if (!preg_match('#^data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$#', $v, $mm)) throw new RuntimeException('Neplatný obrázok – povolené sú PNG, JPG a WebP.');
+            $bin = base64_decode($mm[2], true);
+            if ($bin === false || !@getimagesizefromstring($bin)) throw new RuntimeException('Súbor nie je platný obrázok.');
+            return $v;
         case 'password':
             return $v === null ? '' : (string)$v;
         case 'textarea':
@@ -212,12 +222,17 @@ function entity_list(array $e): array
         $owners = array_column(q('SELECT id, IF(name<>"", name, username) AS n FROM ' . t('users'))->fetchAll(), 'n', 'id');
     }
     $u = current_user();
+    $editorOf = [];
+    if ($e['name'] === 'events' && $u) {
+        try { $editorOf = array_flip(array_map('intval', q('SELECT event_id FROM ' . t('event_editors') . ' WHERE user_id=?', [(int)$u['id']])->fetchAll(PDO::FETCH_COLUMN))); } catch (Throwable $ex) { }
+    }
     foreach ($rows as &$r) {
         unset($r['password_hash']);
         foreach ($maps as $k => $m) $r[$k . '__label'] = $m[$r[$k]] ?? '';
         if (!empty($e['owned'])) {
             $r['_owner'] = $owners[$r['created_by']] ?? '';
             $r['_can_edit'] = $u && ($u['role'] === 'admin' || (int)$r['created_by'] === (int)$u['id']);
+            if ($e['name'] === 'events') $r['_can_attempts'] = $r['_can_edit'] || ($u && isset($editorOf[(int)$r['id']]));
         }
     }
     return $rows;

@@ -30,7 +30,7 @@ page_hero('Ligová tabuľka', 'Celkové poradie zvlášť v každej kategórii �
       <?php foreach ($g['teams'] as $tm): ?>
         <tr>
           <td class="text-center"><span class="place-badge place-<?= (int)$tm['rank'] ?>"><?= (int)$tm['rank'] ?></span></td>
-          <td class="fw-semibold"><?= h($tm['team']) ?></td>
+          <td class="fw-semibold"><?= $tm['team_id'] ? '<a class="team-link" href="team.php?id=' . (int)$tm['team_id'] . '">' . h($tm['team']) . '</a>' : h($tm['team']) ?></td>
           <?php foreach ($st['events'] as $e): $pe = $tm['per_event'][$e['id']] ?? null; ?>
             <td class="text-center">
               <?php if ($pe): ?>

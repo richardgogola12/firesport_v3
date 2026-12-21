@@ -265,3 +265,58 @@ div.dt-scroll-body::-webkit-scrollbar-thumb { background: #d4d9e1; border-radius
   .ph-actions form { flex: 1 1 auto; }
 }
 @media print { .page-hero { box-shadow: none; border: 0; padding: 0; } .page-hero::before, .page-hero::after, .ph-icon { display: none; } }
+
+/* história zmien */
+.audit-changes { font-size: .82rem; line-height: 1.5; white-space: normal; min-width: 260px; }
+.audit-changes .ac-k { color: #64748b; font-weight: 600; }
+.audit-changes .ac-b { color: #b91c1c; text-decoration: line-through; text-decoration-color: rgba(185,28,28,.4); }
+.audit-changes .ac-a { color: #15803d; font-weight: 600; }
+.hist-item { display: flex; gap: .75rem; padding: .7rem 0; border-bottom: 1px solid var(--line); }
+.hist-item:last-child { border-bottom: 0; }
+.hist-dot { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: #f1f4f8; color: #475569; }
+
+/* ---------- Štatistiky družstva ---------- */
+.stat-tile { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: .85rem 1rem; box-shadow: 0 1px 2px rgba(15,23,42,.04); }
+.stat-tile .st-label { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #64748b; font-weight: 600; }
+.stat-tile .st-value { font-size: 1.7rem; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; color: #0f172a; margin-top: .15rem; }
+.stat-tile .st-value.sm { font-size: 1.3rem; }
+.stat-tile .st-value small { font-size: .55em; font-weight: 600; color: #64748b; }
+.stat-tile .st-value.medals { font-size: 1.05rem; display: flex; align-items: center; gap: .2rem; flex-wrap: nowrap; }
+.stat-tile .st-sub { font-size: .8rem; color: #64748b; margin-top: .15rem; }
+.stat-hero { background: linear-gradient(135deg, #fff 0%, var(--fs-soft) 100%); border-color: #f5c6c6; }
+.stat-hero .st-label { color: var(--fs); }
+.stat-hero .st-value { font-size: 2.4rem; color: var(--fs-dark); }
+.trend-chart { position: relative; width: 100%; min-height: 230px; }
+.trend-chart svg { display: block; overflow: visible; }
+.trend-chart .ch-grid { stroke: #e9edf2; stroke-width: 1; }
+.trend-chart .ch-base { stroke: #cbd5e1; stroke-width: 1; }
+.trend-chart .ch-ax { fill: #64748b; font-size: 11px; font-variant-numeric: tabular-nums; }
+.trend-chart .ch-lab { fill: #0f172a; font-size: 12px; font-weight: 700; }
+.trend-chart .ch-cross { stroke: #94a3b8; stroke-width: 1; stroke-dasharray: 3 3; }
+.trend-chart [data-i] { cursor: pointer; }
+.chart-tip { position: absolute; display: none; pointer-events: none; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: .45rem .6rem; font-size: .8rem; box-shadow: 0 8px 24px rgba(15,23,42,.14); max-width: 260px; z-index: 5; color: #0f172a; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: .35rem .9rem; font-size: .82rem; color: #334155; }
+.lg-item { display: inline-flex; align-items: center; }
+.lg-sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: .35rem; vertical-align: middle; }
+.team-card { transition: transform .12s, box-shadow .12s; }
+.team-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(15,23,42,.1) !important; }
+.min-w-0 { min-width: 0; }
+a.team-link { color: inherit; text-decoration: none; }
+a.team-link:hover { color: var(--fs); text-decoration: underline; }
+.stat-tile .st-value.medals .place-badge { width: 24px; height: 24px; min-width: 24px; font-size: .75rem; }
+.stat-tile .st-value.medals b { margin-right: .35rem; }
+
+/* ---------- Výsledky naživo / QR ---------- */
+.qr-box { width: min(260px, 70vw); aspect-ratio: 1; padding: 8px; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
+.qr-box svg { width: 100%; height: 100%; display: block; }
+.base-banner { display: flex; align-items: center; gap: .9rem; padding: .75rem 1rem; border-radius: 16px; background: linear-gradient(100deg, #7a1010, var(--fs)); color: #fff; box-shadow: 0 6px 18px rgba(200,30,30,.25); }
+.base-banner .bb-label { font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; opacity: .8; font-weight: 700; }
+.base-banner .bb-team { font-size: 1.2rem; font-weight: 800; }
+.base-banner .bb-team small { font-size: .7em; font-weight: 500; opacity: .85; }
+.base-banner .bb-next { text-align: right; font-weight: 600; max-width: 45%; }
+.live-dot { width: 12px; height: 12px; flex: 0 0 12px; border-radius: 50%; background: #fde047; box-shadow: 0 0 0 0 rgba(253,224,71,.7); animation: livepulse 1.6s infinite; }
+@keyframes livepulse { 0% { box-shadow: 0 0 0 0 rgba(253,224,71,.7); } 70% { box-shadow: 0 0 0 10px rgba(253,224,71,0); } 100% { box-shadow: 0 0 0 0 rgba(253,224,71,0); } }
+@media print { .base-banner { display: none !important; } }
+.ent-thumb { max-height: 34px; max-width: 90px; object-fit: contain; border-radius: 6px; background: #fff; }
+.img-field .img-prev { min-height: 70px; display: flex; align-items: center; justify-content: center; border: 1px dashed #cbd5e1; border-radius: 12px; padding: .5rem; margin-bottom: .5rem; background: #f8fafc; }
+.img-field .img-prev img { max-height: 120px; max-width: 100%; object-fit: contain; }

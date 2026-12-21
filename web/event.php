@@ -24,7 +24,10 @@ page_hero($ev['name1'],
     '<div class="btn-group">'
     . '<a class="btn btn-outline-dark" href="results.php?id=' . $id . '"><i class="bi bi-list-ol"></i> <span class="hide-xs">Výsledky</span></a>'
     . '<a class="btn btn-outline-dark" href="live.php?id=' . $id . '" target="_blank"><i class="bi bi-grid-3x3"></i> <span class="hide-xs">Live</span></a>'
-    . '<a class="btn btn-outline-dark" href="overlay.php?id=' . $id . '" target="_blank"><i class="bi bi-broadcast"></i> <span class="hide-xs">Overlay</span></a></div>');
+    . '<a class="btn btn-outline-dark" href="overlay.php?id=' . $id . '" target="_blank"><i class="bi bi-broadcast"></i> <span class="hide-xs">Overlay</span></a></div>'
+    . '<div class="btn-group">'
+    . (is_event_owner($id) ? '<button class="btn btn-light" id="btnEditors" title="Zapisovatelia"><i class="bi bi-people"></i> <span class="hide-xs">Zapisovatelia</span></button>' : '')
+    . '<button class="btn btn-light" id="btnHistory" title="História zmien"><i class="bi bi-clock-history"></i> <span class="hide-xs">História</span></button></div>');
 ?>
 
 <!-- Základňa – rýchle zapisovanie času -->
@@ -104,4 +107,4 @@ page_hero($ev['name1'],
   </form></div>
 </div>
 <?php
-page_footer(['event.js'], 'FSEvent.init(' . json_encode(['id' => $id, 'league' => (bool)$ev['league_season_id'], 'name' => trim($ev['name1'] . ' ' . ($ev['name2'] ?? ''))], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) . ');');
+page_footer(['event.js'], 'FSEvent.init(' . json_encode(['id' => $id, 'league' => (bool)$ev['league_season_id'], 'name' => trim($ev['name1'] . ' ' . ($ev['name2'] ?? '')), 'owner' => is_event_owner($id)], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) . ');');
