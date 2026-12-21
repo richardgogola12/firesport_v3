@@ -373,3 +373,8 @@ body.dt-resizing, body.dt-resizing * { cursor: col-resize !important; user-selec
 /* duplicity družstiev */
 .dup-members { display: flex; flex-wrap: wrap; gap: .25rem .9rem; }
 .dup-m { white-space: nowrap; }
+
+/* liga – prehľad ročníkov */
+.season-year { flex: 0 0 auto; width: 3.4rem; height: 3.4rem; border-radius: 14px; display: grid; place-items: center; font-weight: 800; font-size: 1.05rem; color: #fff; background: linear-gradient(135deg, var(--fs, #b91c1c), #ef4444); font-variant-numeric: tabular-nums; }
+.league-logo { height: 2rem; width: auto; max-width: 6rem; object-fit: contain; }
+.stat-tile .st-value.text-wrap { white-space: normal; overflow-wrap: anywhere; }
