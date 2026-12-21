@@ -6,13 +6,10 @@ $st = $sid ? league_standings($sid) : ['season' => null, 'events' => [], 'groups
 $fmtP = fn($p) => $p === null ? '' : rtrim(rtrim(number_format((float)$p, 2, ',', ''), '0'), ',');
 page_header('Liga', 'league');
 ?>
-<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-  <h3 class="mb-0 me-auto"><i class="bi bi-trophy-fill text-warning"></i> Ligová tabuľka</h3>
-  <form class="no-print" method="get"><select name="season" class="form-select" data-autosubmit>
+<?php ob_start(); ?><form class="no-print" method="get"><select name="season" class="form-select" data-autosubmit>
     <?php foreach ($seasons as $s): ?><option value="<?= (int)$s['id'] ?>" <?= $s['id'] == $sid ? 'selected' : '' ?>><?= h($s['text']) ?></option><?php endforeach; ?>
-  </select></form>
-  <button class="btn btn-outline-dark no-print" data-print><i class="bi bi-printer"></i></button>
-</div>
+  </select></form><button class="btn btn-outline-dark no-print" data-print title="Tlačiť"><i class="bi bi-printer"></i></button><?php $act = ob_get_clean();
+page_hero('Ligová tabuľka', 'Celkové poradie zvlášť v každej kategórii · pri rovnosti bodov rozhoduje viac 1., potom 2. miest…', 'trophy', 'Liga', '<div class="d-flex gap-2 align-items-center">' . $act . '</div>'); ?>
 <?php if (!$st['season']): ?>
   <div class="alert alert-light">Zatiaľ nie je vytvorený žiadny ligový ročník.</div>
 <?php else: ?>

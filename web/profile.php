@@ -2,6 +2,8 @@
 require __DIR__ . '/inc/init.php';
 $u = require_login_page();
 page_header('Profil', '');
+$me = current_user();
+page_hero($me['name'] ?: $me['username'], '@' . h($me['username']) . ' · ' . ($me['role'] === 'admin' ? 'administrátor' : 'používateľ'), 'person-circle', 'Môj profil');
 ?>
 <div class="row g-3" style="max-width:1000px">
   <div class="col-md-6">

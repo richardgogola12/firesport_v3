@@ -4,7 +4,7 @@ page_header('Cookies', '');
 $life = round((int)cfg('session_lifetime', 43200) / 3600);
 ?>
 <div class="row justify-content-center"><div class="col-lg-9">
-  <div class="page-head"><div><div class="kicker">Ochrana súkromia</div><h2 class="page-title mb-0"><i class="bi bi-cookie text-fs"></i> Informácie o cookies</h2></div></div>
+  <?php page_hero('Informácie o cookies', 'Používame iba nevyhnutné cookies – žiadna reklama ani sledovanie', 'cookie', 'Ochrana súkromia'); ?>
   <div class="card"><div class="card-body p-4">
     <p>Stránka používa <b>iba nevyhnutné cookies</b> a lokálne úložisko prehliadača. Slúžia len na to, aby fungovalo prihlásenie a aby si stránka pamätala tvoje nastavenia. <b>Nepoužívame</b> reklamné, analytické ani sledovacie cookies a údaje neposielame tretím stranám.</p>
     <p class="mb-4">Na nevyhnutné cookies nepotrebujeme tvoj súhlas (§ 109 ods. 8 zákona o elektronických komunikáciách, čl. 5 ods. 3 smernice ePrivacy). Lišta s upozornením slúži iba na informáciu.</p>

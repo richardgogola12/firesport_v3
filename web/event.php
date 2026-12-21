@@ -16,18 +16,16 @@ if (!can_edit_event($id)) {
 }
 page_header($ev['name1'], 'events');
 ?>
-<div class="d-flex flex-wrap align-items-start gap-2 mb-3">
-  <div class="me-auto">
-    <div class="small text-muted"><?= h(date('j. n. Y', strtotime($ev['event_date']))) ?> · <?= h($ev['type_name']) ?><?= $ev['season_name'] ? ' · <i class="bi bi-trophy"></i> ' . h($ev['season_name']) : '' ?></div>
-    <h2 class="page-title mb-0"><?= h($ev['name1']) ?></h2>
-    <div class="text-muted"><?= h($ev['name2']) ?> <?= $ev['place'] ? '· ' . h($ev['place']) : '' ?></div>
-  </div>
-  <div class="btn-group flex-wrap">
-    <a class="btn btn-outline-dark" href="results.php?id=<?= $id ?>"><i class="bi bi-list-ol"></i> <span class="hide-xs">Výsledky</span></a>
-    <a class="btn btn-outline-dark" href="live.php?id=<?= $id ?>" target="_blank"><i class="bi bi-grid-3x3"></i> <span class="hide-xs">Live</span></a>
-    <a class="btn btn-outline-dark" href="overlay.php?id=<?= $id ?>" target="_blank"><i class="bi bi-broadcast"></i> <span class="hide-xs">Overlay</span></a>
-  </div>
-</div>
+<?php
+page_hero($ev['name1'],
+    h($ev['name2']) . ($ev['place'] ? ($ev['name2'] ? ' · ' : '') . '<i class="bi bi-geo-alt"></i> ' . h($ev['place']) : ''),
+    'stopwatch',
+    h(date('j. n. Y', strtotime($ev['event_date']))) . ' · ' . h($ev['type_name']) . ($ev['season_name'] ? ' · <i class="bi bi-trophy"></i> ' . h($ev['season_name']) : ''),
+    '<div class="btn-group">'
+    . '<a class="btn btn-outline-dark" href="results.php?id=' . $id . '"><i class="bi bi-list-ol"></i> <span class="hide-xs">Výsledky</span></a>'
+    . '<a class="btn btn-outline-dark" href="live.php?id=' . $id . '" target="_blank"><i class="bi bi-grid-3x3"></i> <span class="hide-xs">Live</span></a>'
+    . '<a class="btn btn-outline-dark" href="overlay.php?id=' . $id . '" target="_blank"><i class="bi bi-broadcast"></i> <span class="hide-xs">Overlay</span></a></div>');
+?>
 
 <!-- Základňa – rýchle zapisovanie času -->
 <div class="card base-panel mb-3">
@@ -63,8 +61,6 @@ page_header($ev['name1'], 'events');
     <thead><tr id="attHead"></tr></thead>
     <tbody></tbody>
   </table>
-  <div id="attCards" class="att-cards d-md-none"></div>
-  <div class="small text-muted mt-2 d-md-none"><i class="bi bi-grip-vertical"></i> poradie zmeníš potiahnutím za úchyt · ťuknutím na kartu ju upravíš</div>
 </div></div>
 
 <!-- Modal: pokus -->

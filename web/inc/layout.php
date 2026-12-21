@@ -1,4 +1,18 @@
 <?php
+/** Hlavička stránky: ikona, nadtitulok, nadpis, podnadpis a akcie vpravo */
+function page_hero(string $title, string $sub = '', string $icon = '', string $kicker = '', string $actions = ''): void
+{
+    echo '<div class="page-hero">';
+    if ($icon) echo '<div class="ph-icon"><i class="bi bi-' . h($icon) . '"></i></div>';
+    echo '<div class="ph-text">';
+    if ($kicker !== '') echo '<div class="ph-kicker">' . $kicker . '</div>';
+    echo '<h1 class="ph-title">' . h($title) . '</h1>';
+    if ($sub !== '') echo '<div class="ph-sub">' . $sub . '</div>';
+    echo '</div>';
+    if ($actions !== '') echo '<div class="ph-actions">' . $actions . '</div>';
+    echo '</div>';
+}
+
 /** Kruhový avatar s iniciálou a farbou podľa ID (ako na sociálnych sieťach) */
 function avatar_html(array $user, string $size = ''): string
 {

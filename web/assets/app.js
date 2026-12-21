@@ -213,11 +213,16 @@
     $head.find('tr').append('<th class="text-end no-sort">Akcie</th>');
     $table.append($head);
     $wrap.html('').append(
-      $('<div class="d-flex gap-2 mb-2 flex-wrap align-items-center"></div>')
-        .append($('<h4 class="me-auto mb-0 page-title"></h4>').append($('<i>').addClass('bi bi-' + (opts.icon || 'table') + ' text-fs me-2')).append(document.createTextNode(opts.title || def.title)))
-        .append(def.owned ? '<div class="form-check form-switch mb-0 me-2"><input class="form-check-input" type="checkbox" id="onlyMine"><label class="form-check-label small" for="onlyMine">Iba moje</label></div>' : '')
+      $('<div class="page-hero"></div>')
+        .append($('<div class="ph-icon"></div>').append($('<i>').addClass('bi bi-' + (opts.icon || def.icon || 'table'))))
+        .append($('<div class="ph-text"></div>')
+          .append($('<div class="ph-kicker"></div>').text(opts.kicker || (def.owned ? 'Hasičský šport' : 'Administrácia')))
+          .append($('<h1 class="ph-title"></h1>').text(opts.title || def.title))
+          .append(def.desc || opts.subtitle ? $('<div class="ph-sub"></div>').text(opts.subtitle || def.desc) : ''))
+        .append($('<div class="ph-actions"></div>')
+        .append(def.owned ? '<div class="form-check form-switch mb-0 me-1"><input class="form-check-input" type="checkbox" id="onlyMine"><label class="form-check-label small" for="onlyMine">Iba moje</label></div>' : '')
         .append(opts.import ? '<button class="btn btn-light" data-act="import" title="Import z XLS/XLSX/CSV"><i class="bi bi-file-earmark-arrow-up"></i> <span class="d-none d-sm-inline">Import</span></button>' : '')
-        .append('<button class="btn btn-fs" data-act="add"><i class="bi bi-plus-lg"></i> Pridať</button>')
+        .append('<button class="btn btn-fs" data-act="add"><i class="bi bi-plus-lg"></i> Pridať</button>'))
     ).append($('<div class="card fs-card"><div class="card-body p-2 p-md-3"></div></div>').find('.card-body').append($table).end())
       .append('<div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> Kliknutím na bunku ju upravíš priamo v tabuľke' + (def.owned ? ' (iba vlastné záznamy)' : '') + '.</div>');
 
@@ -250,7 +255,7 @@
     });
     const dt = new DataTable($table[0], {
       ajax: { url: 'api.php?action=entity_list&entity=' + entity, dataSrc: 'data' },
-      columns, language: FS.dtLang, pageLength: 25, responsive: true, order: opts.order || [],
+      columns, language: FS.dtLang, pageLength: 25, responsive: false, scrollX: true, order: opts.order || [],
       layout: { topStart: ['pageLength', { buttons: FS.exportButtons(opts.title || def.title) }], topEnd: 'search' },
       createdRow: (tr, row) => { if (!canRow(row)) tr.classList.add('row-readonly'); },
     });

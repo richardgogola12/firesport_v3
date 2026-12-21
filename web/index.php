@@ -23,10 +23,7 @@ JS);
 else:
     $events = q('SELECT e.*, et.name AS type_name FROM ' . t('events') . ' e LEFT JOIN ' . t('event_types') . ' et ON et.id=e.event_type_id ORDER BY e.event_date DESC, e.id DESC LIMIT 100')->fetchAll();
 ?>
-<div class="page-head">
-  <div class="me-auto"><div class="kicker">Hasičský šport</div><h2 class="page-title mb-0">Udalosti a výsledky</h2></div>
-  <a class="btn btn-outline-dark" href="league.php"><i class="bi bi-trophy"></i> Liga</a>
-</div>
+<?php page_hero('Udalosti a výsledky', 'Súťaže, výsledkové listiny a live tabuľky požiarneho útoku', 'fire', 'Hasičský šport', '<a class="btn btn-outline-dark" href="league.php"><i class="bi bi-trophy"></i> Liga</a>'); ?>
 <?php $months = ['', 'jan', 'feb', 'mar', 'apr', 'máj', 'jún', 'júl', 'aug', 'sep', 'okt', 'nov', 'dec']; ?>
 <div class="row g-3">
 <?php foreach ($events as $ev): $ts = strtotime($ev['event_date']); ?>

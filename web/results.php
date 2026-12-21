@@ -45,19 +45,14 @@ function res_table(array $rows, array $tts, bool $hasLeague, bool $nonComp = fal
     <?php
 }
 ?>
-<div class="d-flex flex-wrap align-items-start gap-2 mb-3">
-  <div class="me-auto">
-    <div class="small text-muted"><?= h(date('j. n. Y', strtotime($ev['event_date']))) ?> · <?= h($ev['event_type_name']) ?> <?= $ev['place'] ? '· ' . h($ev['place']) : '' ?></div>
-    <h3 class="mb-0">Výsledková listina</h3>
-    <div class="fs-5"><?= h($ev['name1']) ?> <span class="text-muted"><?= h($ev['name2']) ?></span></div>
-    <?php if ($hasLeague): ?><div class="small"><i class="bi bi-trophy-fill text-warning"></i> <?= h($ev['league_name'] . ' ' . $ev['season_year']) ?></div><?php endif; ?>
-  </div>
-  <div class="no-print d-flex gap-2 flex-wrap">
-    <?php if (can_edit_event($id)): ?><a class="btn btn-outline-dark" href="event.php?id=<?= $id ?>"><i class="bi bi-stopwatch"></i> Pokusy</a><?php endif; ?>
-    <button class="btn btn-outline-dark" data-print><i class="bi bi-printer"></i> Tlačiť</button>
-    <div class="form-check form-switch align-self-center ms-2"><input class="form-check-input" type="checkbox" id="autoRef"><label class="form-check-label" for="autoRef">Auto obnova</label></div>
-  </div>
-</div>
+<?php
+$kick = h(date('j. n. Y', strtotime($ev['event_date']))) . ' · ' . h($ev['event_type_name']) . ($ev['place'] ? ' · <i class="bi bi-geo-alt"></i> ' . h($ev['place']) : '');
+$sub = h($ev['name1']) . ($ev['name2'] ? ' <span class="opacity-75">· ' . h($ev['name2']) . '</span>' : '') . ($hasLeague ? '<br><span class="ph-badge"><i class="bi bi-trophy-fill text-warning"></i> ' . h($ev['league_name'] . ' ' . $ev['season_year']) . '</span>' : '');
+$act = (can_edit_event($id) ? '<a class="btn btn-outline-dark" href="event.php?id=' . $id . '"><i class="bi bi-stopwatch"></i> Pokusy</a>' : '')
+    . '<button class="btn btn-outline-dark" data-print><i class="bi bi-printer"></i> <span class="d-none d-sm-inline">Tlačiť</span></button>'
+    . '<div class="form-check form-switch align-self-center ms-1"><input class="form-check-input" type="checkbox" id="autoRef"><label class="form-check-label small" for="autoRef">Auto obnova</label></div>';
+page_hero('Výsledková listina', $sub, 'list-ol', $kick, '<div class="no-print d-flex gap-2 flex-wrap align-items-center">' . $act . '</div>');
+?>
 
 <ul class="nav nav-pills mb-3 no-print">
   <li class="nav-item"><a class="nav-link <?= $filter === '' ? 'active' : '' ?>" href="?id=<?= $id ?>">Všetko</a></li>

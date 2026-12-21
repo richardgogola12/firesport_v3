@@ -13,7 +13,7 @@ function entities(): array
     ];
     return [
         'teams' => [
-            'title' => 'Družstvá', 'icon' => 'people', 'access' => 'admin', 'order' => 'name',
+            'title' => 'Družstvá', 'desc' => 'Zbory a družstvá, ktoré štartujú na súťažiach', 'icon' => 'people', 'access' => 'admin', 'order' => 'name',
             'fields' => [
                 'name' => ['label' => 'Názov', 'type' => 'text', 'required' => true],
                 'city' => ['label' => 'Obec', 'type' => 'text'],
@@ -22,14 +22,14 @@ function entities(): array
             ],
         ],
         'event_types' => [
-            'title' => 'Druhy udalostí', 'icon' => 'calendar-event', 'access' => 'admin', 'order' => 'sort_order, name',
+            'title' => 'Druhy udalostí', 'desc' => 'Súťaž, tréning a ďalšie typy udalostí', 'icon' => 'calendar-event', 'access' => 'admin', 'order' => 'sort_order, name',
             'fields' => [
                 'name' => ['label' => 'Názov', 'type' => 'text', 'required' => true],
                 'sort_order' => ['label' => 'Poradie', 'type' => 'int', 'default' => 0],
             ],
         ],
         'time_types' => [
-            'title' => 'Druhy časov', 'icon' => 'stopwatch', 'access' => 'admin', 'order' => 'sort_order, code',
+            'title' => 'Druhy časov', 'desc' => 'Terče, z ktorých sa počíta výsledný čas (LP, PP)', 'icon' => 'stopwatch', 'access' => 'admin', 'order' => 'sort_order, code',
             'fields' => [
                 'code' => ['label' => 'Kód', 'type' => 'text', 'required' => true],
                 'name' => ['label' => 'Názov', 'type' => 'text'],
@@ -37,7 +37,7 @@ function entities(): array
             ],
         ],
         'sex_types' => [
-            'title' => 'Pohlavie', 'icon' => 'gender-ambiguous', 'access' => 'admin', 'order' => 'sort_order, code',
+            'title' => 'Pohlavie', 'desc' => 'Muži, ženy – delenie výsledkov', 'icon' => 'gender-ambiguous', 'access' => 'admin', 'order' => 'sort_order, code',
             'fields' => [
                 'code' => ['label' => 'Kód', 'type' => 'text', 'required' => true],
                 'name' => ['label' => 'Názov', 'type' => 'text'],
@@ -45,7 +45,7 @@ function entities(): array
             ],
         ],
         'categ_types' => [
-            'title' => 'Kategórie', 'icon' => 'tags', 'access' => 'admin', 'order' => 'sort_order, code',
+            'title' => 'Kategórie', 'desc' => 'Šport, klasika – delenie výsledkov', 'icon' => 'tags', 'access' => 'admin', 'order' => 'sort_order, code',
             'fields' => [
                 'code' => ['label' => 'Kód', 'type' => 'text', 'required' => true],
                 'name' => ['label' => 'Názov', 'type' => 'text'],
@@ -53,7 +53,7 @@ function entities(): array
             ],
         ],
         'flag_types' => [
-            'title' => 'Verdikty (flagy)', 'icon' => 'flag', 'access' => 'admin', 'order' => 'sort_order, code',
+            'title' => 'Verdikty (flagy)', 'desc' => 'Stav pokusu: nebežali, úspešný, diskvalifikácia, nedokončený', 'icon' => 'flag', 'access' => 'admin', 'order' => 'sort_order, code',
             'fields' => [
                 'code' => ['label' => 'Kód', 'type' => 'text', 'required' => true],
                 'name' => ['label' => 'Názov', 'type' => 'text'],
@@ -64,14 +64,14 @@ function entities(): array
             ],
         ],
         'leagues' => [
-            'title' => 'Ligy', 'icon' => 'trophy', 'access' => 'admin', 'order' => 'name',
+            'title' => 'Ligy', 'desc' => 'Ligové súťaže', 'icon' => 'trophy', 'access' => 'admin', 'order' => 'name',
             'fields' => [
                 'name' => ['label' => 'Názov', 'type' => 'text', 'required' => true],
                 'short_name' => ['label' => 'Skratka', 'type' => 'text'],
             ],
         ],
         'league_seasons' => [
-            'title' => 'Ligové ročníky', 'icon' => 'calendar3', 'access' => 'admin', 'order' => 'year DESC, id DESC',
+            'title' => 'Ligové ročníky', 'desc' => 'Ročníky líg – nový ročník dostane bodovací kľúč automaticky', 'icon' => 'calendar3', 'access' => 'admin', 'order' => 'year DESC, id DESC',
             'fields' => [
                 'league_id' => ['label' => 'Liga', 'type' => 'select', 'ref' => 'SELECT id, name AS text FROM ' . t('leagues') . ' ORDER BY name', 'required' => true],
                 'year' => ['label' => 'Rok', 'type' => 'int', 'required' => true, 'default' => (int)date('Y')],
@@ -86,7 +86,7 @@ function entities(): array
             },
         ],
         'league_points' => [
-            'title' => 'Ligové bodovanie', 'icon' => 'list-ol', 'access' => 'admin', 'order' => 'season_id DESC, sex_type_id, categ_type_id, place',
+            'title' => 'Ligové bodovanie', 'desc' => 'Body za miesto, zvlášť pre pohlavie a kategóriu (všetky = spoločný kľúč)', 'icon' => 'list-ol', 'access' => 'admin', 'order' => 'season_id DESC, sex_type_id, categ_type_id, place',
             'fields' => [
                 'season_id' => ['label' => 'Ročník', 'type' => 'select', 'ref' => 'SELECT ls.id, CONCAT(l.name, " ", ls.year, IF(ls.name<>"", CONCAT(" – ", ls.name), "")) AS text FROM ' . t('league_seasons') . ' ls LEFT JOIN ' . t('leagues') . ' l ON l.id=ls.league_id ORDER BY ls.year DESC', 'required' => true],
                 'sex_type_id' => ['label' => 'Pohlavie', 'type' => 'select', 'ref' => 'SELECT 0 AS id, "všetky" AS text UNION ALL SELECT id, name FROM ' . t('sex_types'), 'required' => true, 'default' => 0],
@@ -96,7 +96,7 @@ function entities(): array
             ],
         ],
         'users' => [
-            'title' => 'Používatelia', 'icon' => 'person-gear', 'access' => 'admin', 'order' => 'username',
+            'title' => 'Používatelia', 'desc' => 'Účty, role a prístupy', 'icon' => 'person-gear', 'access' => 'admin', 'order' => 'username',
             'fields' => [
                 'username' => ['label' => 'Prihlasovacie meno', 'type' => 'text', 'required' => true],
                 'name' => ['label' => 'Meno', 'type' => 'text'],
@@ -108,7 +108,7 @@ function entities(): array
             ],
         ],
         'events' => [
-            'title' => 'Udalosti', 'icon' => 'calendar-week', 'access' => 'user', 'order' => 'event_date DESC, id DESC',
+            'title' => 'Udalosti', 'desc' => 'Súťaže a tréningy – upravovať môžeš iba udalosti, ktoré si založil', 'icon' => 'calendar-week', 'access' => 'user', 'order' => 'event_date DESC, id DESC',
             'owned' => true, // upravovať môže iba autor (created_by) alebo administrátor
             'fields' => [
                 'event_date' => ['label' => 'Dátum', 'type' => 'date', 'required' => true, 'default' => date('Y-m-d')],
@@ -354,5 +354,5 @@ function entity_public(array $e): array
         if ($f['type'] === 'select') $pf['options'] = entity_options($f);
         $fields[] = $pf;
     }
-    return ['name' => $e['name'], 'title' => $e['title'], 'fields' => $fields, 'owned' => !empty($e['owned'])];
+    return ['name' => $e['name'], 'title' => $e['title'], 'desc' => $e['desc'] ?? '', 'icon' => $e['icon'] ?? 'table', 'fields' => $fields, 'owned' => !empty($e['owned'])];
 }

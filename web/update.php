@@ -27,7 +27,7 @@ require_admin_page();
 page_header('Aktualizácia', 'admin');
 ?>
 <div style="max-width:760px">
-  <h3><i class="bi bi-cloud-arrow-down"></i> Aktualizácia aplikácie</h3>
+  <?php page_hero('Aktualizácia aplikácie', 'Stiahne najnovšiu verziu z GitHubu a upraví databázu', 'cloud-arrow-down', 'Administrácia'); ?>
   <div class="card shadow-sm mb-3"><div class="card-body">
     <dl class="row mb-0">
       <dt class="col-sm-4">Nainštalovaná verzia</dt><dd class="col-sm-8"><?= h(APP_VERSION) ?> <small class="text-muted" id="locSha"></small></dd>

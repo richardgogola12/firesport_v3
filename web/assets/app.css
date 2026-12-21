@@ -29,10 +29,13 @@ a { text-decoration: none; }
 .dropdown-item:active { background: var(--fs); }
 @media (max-width: 991.98px) {
   .fs-navbar .navbar-collapse { padding: .5rem 0 .25rem; }
-  .fs-navbar .dropdown-menu { background: rgba(255,255,255,.08); box-shadow: none !important; }
-  .fs-navbar .dropdown-item { color: #fff; }
-  .fs-navbar .dropdown-item-text { color: rgba(255,255,255,.6) !important; }
-  .fs-navbar .dropdown-item .text-fs { color: #fff !important; }
+  /* v rozbalenom mobilnom menu sú podmenu biele karty s tmavým textom (čitateľné) */
+  .fs-navbar .dropdown-menu { background: #fff; border: 0; border-radius: 14px; margin: .35rem 0 .5rem; box-shadow: 0 10px 30px rgba(0,0,0,.25) !important; }
+  .fs-navbar .dropdown-item { color: #1e293b; }
+  .fs-navbar .dropdown-item:hover, .fs-navbar .dropdown-item:focus { background: #f3f4f6; color: #0f172a; }
+  .fs-navbar .dropdown-header { color: #64748b; }
+  .fs-navbar .dropdown-divider { border-color: #eef0f3; opacity: 1; }
+  .fs-navbar .acct-menu { min-width: 0; }
 }
 
 /* ---------- tlačidlá, karty ---------- */
@@ -177,25 +180,10 @@ tr.dt-filters .form-select { padding-right: 1.5rem; padding-left: .45rem; backgr
 .acct-modal .form-control-lg { font-size: 1rem; border-radius: 12px; }
 .acct-modal .btn-lg { border-radius: 12px; font-size: 1rem; }
 
-/* ---------- mobil: karty pokusov, DataTables lišta, dotykové veľkosti ---------- */
-.att-cards { display: flex; flex-direction: column; gap: .5rem; }
-.att-card { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "h m r" "h b b"; gap: .35rem .6rem; padding: .65rem .7rem; border: 1px solid var(--line); border-radius: 14px; background: #fff; cursor: pointer; }
-.att-card.on-base { border-color: #f59e0b; background: #fffbeb; box-shadow: inset 4px 0 0 #f59e0b; }
-.att-card .drag-handle { grid-area: h; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #94a3b8; font-size: 1.2rem; padding: 0 .1rem; touch-action: none; cursor: grab; }
-.att-card .drag-handle small { font-size: .75rem; font-weight: 700; color: #64748b; }
-.att-main { grid-area: m; min-width: 0; }
-.att-team { font-weight: 700; font-size: 1.02rem; line-height: 1.2; }
-.att-tags { margin-top: .2rem; font-size: .78rem; }
-.att-times { display: flex; gap: .9rem; margin-top: .3rem; font-variant-numeric: tabular-nums; font-size: .9rem; }
-.att-times small { color: #94a3b8; font-weight: 600; }
-.att-res { grid-area: r; display: flex; flex-direction: column; align-items: flex-end; gap: .25rem; }
-.att-final { font-weight: 800; font-size: 1.15rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.att-btns { grid-area: b; display: flex; justify-content: flex-end; gap: .4rem; }
+/* ---------- mobil: DataTables lišta, dotykové veľkosti ---------- */
 .tabular { font-variant-numeric: tabular-nums; }
 
 @media (max-width: 767.98px) {
-  /* tabuľku pokusov nahradia karty (lišta s hľadaním a exportom ostáva) */
-  #att_wrapper .dt-layout-table, #att_wrapper .dt-scroll, #att_wrapper > .row:has(table) { display: none !important; }
   /* lišta DataTables: počet + export vľavo, hľadanie na celú šírku */
   div.dt-container > .row { --bs-gutter-x: .5rem; row-gap: .5rem; margin-top: .3rem !important; }
   div.dt-container .dt-layout-start, div.dt-container .dt-layout-end { display: flex !important; flex-wrap: wrap; align-items: center; gap: .5rem; justify-content: flex-start !important; text-align: left !important; }
@@ -229,7 +217,7 @@ tr.dt-filters .form-select { padding-right: 1.5rem; padding-left: .45rem; backgr
   .base-panel .next-box { display: flex; align-items: center; justify-content: space-between; gap: .5rem; border-top: 1px dashed #fde68a; padding-top: .5rem; }
   .base-panel .next-box .btn { margin-top: 0 !important; }
   .att-actions .btn { flex: 1 1 0; }
-  .table-results td, .table-results th { padding: .5rem .35rem; }
+
   .table-results .place-badge { width: 30px; height: 30px; font-size: .9rem; }
   .results-group .group-title { flex-wrap: wrap; }
   .site-footer .container-xl { justify-content: center !important; text-align: center; }
@@ -238,3 +226,42 @@ tr.dt-filters .form-select { padding-right: 1.5rem; padding-left: .45rem; backgr
   .input-group-stack-xs { flex-direction: column; gap: .5rem; }
   .input-group-stack-xs > .form-control, .input-group-stack-xs > .btn { width: 100% !important; border-radius: var(--bs-border-radius) !important; margin: 0 !important; }
 }
+
+/* ---------- hlavička stránky (nadpis + podnadpis) ---------- */
+.page-hero { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: .9rem 1.1rem; padding: 1.1rem 1.25rem; margin-bottom: 1.25rem; background: #fff; border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 10px 30px rgba(15,23,42,.05); overflow: hidden; }
+.page-hero::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 5px; background: linear-gradient(180deg, #ef4444, var(--fs-dark)); }
+.page-hero::after { content: ""; position: absolute; right: -60px; top: -60px; width: 200px; height: 200px; border-radius: 50%; background: radial-gradient(circle, rgba(200,30,30,.07), transparent 70%); pointer-events: none; }
+.ph-icon { flex: 0 0 auto; width: 52px; height: 52px; border-radius: 15px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.5rem; color: #fff; background: linear-gradient(135deg, #ef4444, var(--fs-dark)); box-shadow: 0 6px 16px rgba(200,30,30,.3); }
+.ph-text { flex: 1 1 260px; min-width: 0; }
+.ph-kicker { font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--fs); margin-bottom: .1rem; }
+.ph-kicker i { opacity: .8; }
+.ph-title { font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; margin: 0; color: var(--ink); }
+.ph-sub { color: var(--muted); margin-top: .25rem; font-size: .95rem; line-height: 1.4; }
+.ph-badge { display: inline-flex; align-items: center; gap: .35rem; margin-top: .35rem; padding: .15rem .6rem; border-radius: 999px; background: #fff7e6; color: #92400e; font-size: .82rem; font-weight: 600; border: 1px solid #fde68a; }
+.ph-actions { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-left: auto; }
+.ph-actions .form-select { min-width: 220px; }
+
+/* sekcie a podnadpisy v kartách */
+.section-title, .card-body > h5:first-child, .card-body > h4:first-child { display: flex; align-items: center; gap: .5rem; font-weight: 700; font-size: 1.05rem; color: var(--ink); margin-bottom: .35rem; }
+.card-body > h5:first-child + p.text-muted { margin-bottom: 1rem; }
+.results-group .group-title { font-weight: 800; letter-spacing: -.01em; }
+
+/* tabuľky – každý riadok v jednom riadku, na úzkom displeji vodorovné posúvanie */
+table.dataTable > thead > tr > th, table.dataTable > tbody > tr > td, .table-results th, .table-results td { white-space: nowrap; }
+div.dt-scroll-body { -webkit-overflow-scrolling: touch; }
+div.dt-scroll-body::-webkit-scrollbar { height: 8px; }
+div.dt-scroll-body::-webkit-scrollbar-thumb { background: #d4d9e1; border-radius: 99px; }
+
+@media (max-width: 575.98px) {
+  .page-hero { padding: .9rem 1rem .9rem 1.15rem; border-radius: 16px; gap: .7rem .8rem; }
+  .ph-icon { width: 44px; height: 44px; font-size: 1.25rem; border-radius: 13px; }
+  .ph-title { font-size: 1.3rem; }
+  .ph-sub { font-size: .88rem; }
+  .ph-text { flex-basis: calc(100% - 60px); }
+  .ph-actions { margin-left: 0; width: 100%; }
+  .ph-actions > .btn-group, .ph-actions > div { flex: 1 1 auto; }
+  .ph-actions > .btn-group > .btn { flex: 1 1 0; }
+  .ph-actions .form-select { min-width: 0; flex: 1 1 auto; }
+  .ph-actions form { flex: 1 1 auto; }
+}
+@media print { .page-hero { box-shadow: none; border: 0; padding: 0; } .page-hero::before, .page-hero::after, .ph-icon { display: none; } }
