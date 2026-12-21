@@ -256,7 +256,17 @@ function entity_list(array $e, array $req, bool $mine = false): array
     foreach ($req['cols'] as $k => $v) {
         if ($k !== '_owner' && !isset($fields[$k])) continue;
         $type = $k === '_owner' ? 'text' : $fields[$k]['type'];
-        if ($type === 'select' || $type === 'bool') { $where[] = $col($k) . ' = ?'; $par[] = $v; continue; }
+        if ($type === 'select' || $type === 'bool') {
+            // viacnásobný výber „a|b|c“
+            $vals = array_slice(array_values(array_filter(explode('|', $v), 'strlen')), 0, 50);
+            if (!$vals) continue;
+            $where[] = $col($k) . ' IN (' . implode(',', array_fill(0, count($vals), '?')) . ')'; array_push($par, ...$vals);
+            continue;
+        }
+        if (in_array($type, ['int', 'number', 'date'], true) && ($rg = dt_range($v, $type === 'date' ? 'date' : 'num')) !== null) {
+            [$sq, $sp] = dt_range_sql($col($k), $rg); $where[] = $sq; array_push($par, ...$sp);
+            continue;
+        }
         [$sq, $sp] = $contains($k, $v); $where[] = $sq; array_push($par, ...$sp);
     }
     // globálne hľadanie: každé slovo musí byť aspoň v jednom stĺpci
@@ -285,8 +295,20 @@ function entity_list(array $e, array $req, bool $mine = false): array
     $total = (int)q('SELECT COUNT(*) FROM ' . $tbl . ' x' . ($base ? ' WHERE ' . implode(' AND ', $base) : ''))->fetchColumn();
     $filtered = count($where) > count($base) ? (int)q('SELECT COUNT(*) FROM ' . $tbl . ' x' . $w, $par)->fetchColumn() : $total;
     $limit = $req['length'] < 0 ? '' : ' LIMIT ' . (int)$req['start'] . ', ' . (int)$req['length'];
+    // súhrn číselných stĺpcov za celý filter (nie iba za zobrazenú stranu)
+    $agg = [];
+    $numF = array_keys(array_filter($fields, fn($f) => $f['type'] === 'number'));
+    if ($numF) {
+        $sel = implode(', ', array_map(fn($k) => 'COUNT(' . $col($k) . '), SUM(' . $col($k) . '), AVG(' . $col($k) . '), MIN(' . $col($k) . '), MAX(' . $col($k) . ')', $numF));
+        $r = q('SELECT ' . $sel . ' FROM ' . $tbl . ' x' . $w, $par)->fetch(PDO::FETCH_NUM);
+        foreach ($numF as $i => $k) {
+            $o = $i * 5;
+            $agg[$k] = ['n' => (int)$r[$o], 'sum' => $r[$o + 1] === null ? null : (float)$r[$o + 1], 'avg' => $r[$o + 2] === null ? null : (float)$r[$o + 2],
+                'min' => $r[$o + 3] === null ? null : (float)$r[$o + 3], 'max' => $r[$o + 4] === null ? null : (float)$r[$o + 4]];
+        }
+    }
     $rows = q('SELECT x.* FROM ' . $tbl . ' x' . $w . ' ORDER BY ' . $orderSql . $limit, $par)->fetchAll();
-    return ['draw' => $req['draw'], 'recordsTotal' => $total, 'recordsFiltered' => $filtered, 'data' => entity_rows_out($e, $rows)];
+    return ['draw' => $req['draw'], 'recordsTotal' => $total, 'recordsFiltered' => $filtered, 'data' => entity_rows_out($e, $rows), 'agg' => $agg, 'capped' => $req['capped'] && $filtered > $req['capped'] ? $req['capped'] : 0];
 }
 
 /** Doplní k riadkom texty výberových polí, autora a oprávnenia */

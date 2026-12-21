@@ -172,9 +172,9 @@ function can_edit_event(int $eventId): bool
 {
     $u = current_user();
     if (!$u) return false;
-    if ($u['role'] === 'admin') return true;
     $owner = q('SELECT created_by FROM ' . t('events') . ' WHERE id=?', [$eventId])->fetchColumn();
-    if ($owner === false) return false;
+    if ($owner === false) return false; // neexistujúca udalosť – nikto (ani admin)
+    if ($u['role'] === 'admin') return true;
     if ((int)$owner === (int)$u['id']) return true;
     // pridaný zapisovateľ (pomocník autora)
     try {
@@ -187,8 +187,9 @@ function is_event_owner(int $eventId): bool
 {
     $u = current_user();
     if (!$u) return false;
-    if ($u['role'] === 'admin') return true;
-    return (int)q('SELECT created_by FROM ' . t('events') . ' WHERE id=?', [$eventId])->fetchColumn() === (int)$u['id'];
+    $owner = q('SELECT created_by FROM ' . t('events') . ' WHERE id=?', [$eventId])->fetchColumn();
+    if ($owner === false) return false; // neexistujúca udalosť
+    return $u['role'] === 'admin' || (int)$owner === (int)$u['id'];
 }
 
 /* ---------- Neverejné udalosti (tréningy) ----------

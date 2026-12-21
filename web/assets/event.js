@@ -27,8 +27,9 @@ window.FSEvent = (function () {
     ];
     cols.push({ title: 'Štart.', data: 'is_paid', className: 'text-center', f: { type: 'bool' }, flt: { type: 'bool' }, render: (d, t) => t === 'export' ? (Number(d) ? 'zaplatené' : 'nezaplatené') : t === 'filter' ? (Number(d) ? '1' : '0') : (Number(d) ? '<i class="bi bi-cash-coin text-success" title="Štartovné zaplatené"></i>' : '<i class="bi bi-cash text-danger opacity-50" title="Nezaplatené"></i>') });
     if (EV.league) cols.push({ title: 'Liga', data: 'is_league', className: 'text-center', f: { type: 'bool' }, flt: { type: 'bool' }, render: (d, t) => t === 'filter' ? (d ? '1' : '0') : (d ? '<i class="bi bi-trophy-fill text-warning"></i>' : '<i class="bi bi-dash text-muted"></i>') });
-    L.time_types.forEach(tt => cols.push({ title: tt.code, data: 'time_' + tt.id, className: 'time-cell text-end', f: { type: 'time' }, render: d => FS.fmtTime(d) }));
-    cols.push({ title: 'Výsl.', data: 'final_time', className: 'final-time text-end', render: (d, t, r) => r.is_valid ? FS.fmtTime(d) : '' });
+    const num = (v) => v === null || v === undefined || v === '' || !(+v > 0) ? null : +v;
+    L.time_types.forEach(tt => cols.push({ title: tt.code, data: 'time_' + tt.id, className: 'time-cell text-end', f: { type: 'time' }, render: d => FS.fmtTime(d), flt: { type: 'number' }, fsAgg: 'time', fsVal: (r) => num(r['time_' + tt.id]) }));
+    cols.push({ title: 'Výsl.', data: 'final_time', className: 'final-time text-end', render: (d, t, r) => r.is_valid ? FS.fmtTime(d) : '', flt: { type: 'number' }, fsAgg: 'time', fsVal: (r) => r.is_valid ? num(r.final_time) : null });
     cols.push({ title: 'Verdikt', data: 'flag_type_id', className: 'text-center', f: { type: 'select', options: L.flags.map(f => ({ id: f.id, text: f.code + ' – ' + f.text })) }, render: (d, t, r) => t === 'filter' ? (r.flag_code || '') : flagBadge(r), flt: { type: 'select', options: L.flags.map(x => ({ text: x.code })) } });
     cols.push({ title: 'Miesto', data: 'place', className: 'text-center', render: d => d ? `<span class="place-badge place-${d}">${d}</span>` : '' });
     if (EV.league) cols.push({ title: 'Body', data: 'league_points', className: 'text-center', render: (d, t, r) => r.league_place ? `<span class="badge text-bg-warning">${Number(d)}</span>` : '' });
@@ -50,11 +51,25 @@ window.FSEvent = (function () {
       rowCallback: (tr, r) => { tr.dataset.id = r.id; tr.classList.toggle('on-base', String(r.id) === String(baseId)); tr.classList.toggle('opacity-50', !r.is_competitive); },
     });
 
-    bulkRef.sel = FS.bulkDelete(dt, {
+    const bulkObj = FS.bulkDelete(dt, {
       title: 'pokusy',
       label: (r) => [r.team_display, r.sex_name, r.categ_name, r.flag_code, r.final_time ? FS.fmtTime(r.final_time) : ''].filter(Boolean).join(' · '),
       remove: (ids) => FS.api('attempts_delete_bulk', { event_id: EV.id, ids }),
-    }).sel;
+    });
+    bulkRef.sel = bulkObj.sel;
+    FS.bulkEdit(dt, bulkObj, {
+      title: 'pokusy',
+      fields: [
+        { name: 'flag_type_id', label: 'Verdikt', type: 'select', required: true, options: L.flags.map(f => ({ id: f.id, text: f.code + ' – ' + f.text })) },
+        { name: 'is_paid', label: 'Štartovné zaplatené', type: 'bool' },
+        { name: 'is_competitive', label: 'Súťažný pokus', type: 'bool' },
+        ...(EV.league ? [{ name: 'is_league', label: 'Ligový pokus', type: 'bool' }] : []),
+        { name: 'sex_type_id', label: 'Pohlavie', type: 'select', options: L.sex },
+        { name: 'categ_type_id', label: 'Kategória', type: 'select', options: L.categ },
+        { name: 'note', label: 'Poznámka', type: 'text' },
+      ],
+      save: (ids, field, value) => FS.api('attempts_update_bulk', { event_id: EV.id, ids, field, value }),
+    });
 
     // drag & drop poradia
     Sortable.create(document.querySelector('#att tbody'), {

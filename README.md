@@ -65,7 +65,37 @@ V každej upravovateľnej tabuľke (číselníky, udalosti, pokusy udalosti) je 
 
 Každá tabuľka si pamätá hľadanie, filtre v stĺpcoch (aj či sú zobrazené), zoradenie, počet riadkov, stranu a šírky stĺpcov. Prihlásený používateľ ich má uložené pri účte (tabuľka `user_ui_state`, akcie `ui_state_get` / `ui_state_save`), takže platia na každom zariadení; neprihlásený iba v prehliadači. Šírku stĺpca zmeníš ťahaním za pravý okraj hlavičky (myš aj dotyk), dvojklik vráti pôvodnú. Tlačidlo ↺ pri vyhľadávaní vráti tabuľku do pôvodného stavu.
 
+### Vymoženosti tabuliek (v3.21)
+
+Tlačidlo s posuvníkmi pri vyhľadávaní otvorí menu tabuľky:
+- **Stĺpce**: skryť alebo zobraziť stĺpec a ťahaním zmeniť ich poradie. Odkaz „Pôvodné poradie“ ich vráti.
+- **Ukotviť stĺpce vľavo** (0, 1 alebo 2): pri vodorovnom posúvaní ostanú stáť.
+- **Zoskupiť podľa** stĺpca: skupiny sa dajú zbaliť kliknutím.
+- **Súhrn filtra**: pre číselné stĺpce a časy ukáže počet, súčet, priemer, minimum a maximum. Počíta sa za celý filter na serveri, nie iba za zobrazenú stranu.
+- **Hustota riadkov** (kompaktná, normálna, voľná). Platí pre všetky tabuľky.
+- **Uložené pohľady**: pomenované nastavenie filtrov, stĺpcov a zoradenia. Ukladajú sa k účtu.
+- **Klávesnica**: `/` hľadanie, šípky a PgUp/PgDn pohyb, Enter otvorí úpravu, Delete zmaže, medzerník označí riadok.
+
+Ďalšie vymoženosti:
+- **Filtre v stĺpcoch**:
+  - rozsahy `3..5`, `10 - 20`, `>15`, `<=14,5`;
+  - dátumy `1. 6. 2026 - 31. 7. 2026` alebo rok `2025`;
+  - výberové stĺpce majú viacnásobný výber.
+- **Zvýraznenie**: hľadaný text sa v riadkoch zvýrazní.
+- **Hromadná úprava**: jedno pole pre označené riadky alebo pre všetko vo filtri (`entity_update_bulk`, `attempts_update_bulk`). Je všetko alebo nič a každý záznam ide do histórie.
+- **Export „Iba vybrané riadky“**. Export berie iba zobrazené stĺpce.
+
+„Všetko“ na obrazovke ukáže najviac 5 000 riadkov, v histórii zmien najviac 2 000. Pri počte záznamov sa vtedy zobrazí upozornenie. Export „všetko“ dostane naozaj všetky riadky.
+
+Dvojité odoslanie: rovnaká zmena, ktorá ešte beží, sa druhýkrát nepošle a tlačidlo je počas ukladania vypnuté.
+
 ## Výkon pri veľa dátach
+
+Overené vo v3.21 na 2 000 udalostiach, 50 000 pokusoch, 2 000 družstvách, 3 000 používateľoch a 200 000 záznamoch histórie:
+- stránky sa načítajú do 0,4 s;
+- „Všetko“ pri 2–3 tisíc riadkoch sa vykreslí za približne 2 s.
+
+Liga s viac ako 30 kolami v ročníku nezobrazuje stĺpce po kolách, iba súčet. Inak by tabuľka mala milióny buniek.
 
 Overené na testovacej databáze s 1 750 udalosťami, 41 000 pokusmi, 2 100 družstvami, 3 000 používateľmi a 200 000 záznamami histórie. Všetky stránky a API odpovedajú do 0,3 s. Výnimkou je štatistika družstva s 1 600 udalosťami, ktorá trvá okolo 1,4 s.
 - Indexy (migrácia 8): `attempts(team_id, event_id)`, `events(league_season_id, event_date)`, `events(created_by)`, `audit_log(user_id, id)`.

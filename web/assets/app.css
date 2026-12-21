@@ -448,3 +448,34 @@ body.dt-resizing, body.dt-resizing * { cursor: col-resize !important; user-selec
 }
 [data-bs-theme="dark"] .tl-card, [data-bs-theme="dark"] .tl-yearbar { background: var(--bs-body-bg); }
 .tl-private { background: #ede9fe; color: #5b21b6; }
+
+/* ---------- Vylepšenia tabuliek (dt-plus.js) ---------- */
+.dt-plus-menu { width: 320px; max-width: calc(100vw - 16px); max-height: min(75vh, 640px); overflow-y: auto; }
+.dt-plus-sec { padding: .65rem .85rem; border-bottom: 1px solid var(--bs-border-color-translucent); }
+.dt-plus-sec:last-child { border-bottom: 0; }
+.dt-plus-h { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--bs-secondary-color); margin-bottom: .4rem; }
+.dt-cols li { display: flex; align-items: center; gap: .35rem; padding: .15rem .25rem; border-radius: 8px; }
+.dt-cols li:hover { background: var(--bs-tertiary-bg); }
+.dt-col-h { cursor: grab; color: var(--bs-secondary-color); }
+.dt-cols .sortable-ghost { opacity: .4; background: var(--fs-soft); }
+.dt-view { display: flex; gap: .25rem; margin-bottom: .25rem; }
+.dt-plus-keys kbd { font-size: .7rem; padding: .05rem .3rem; }
+.dt-msel-menu { min-width: 200px; max-height: 320px; overflow-y: auto; }
+.dt-msel-menu .dropdown-item { white-space: normal; cursor: pointer; }
+.dt-msel > .form-select { min-width: 90px; }
+.dt-flt-on { border-color: var(--fs) !important; background-color: var(--fs-soft) !important; }
+mark.dt-hl { padding: 0 .05em; border-radius: 3px; background: #fde68a; color: inherit; }
+tr.dt-group > td { background: var(--bs-tertiary-bg) !important; font-weight: 600; cursor: pointer; user-select: none; }
+tr.dt-group .bi-chevron-down { display: inline-block; transition: transform .15s; }
+tr.dt-group.closed .bi-chevron-down { transform: rotate(-90deg); }
+.dt-sum { display: flex; flex-wrap: wrap; gap: .35rem .5rem; align-items: center; padding: .5rem .25rem 0; font-size: .82rem; }
+.dt-sum-lbl { font-weight: 700; color: var(--bs-secondary-color); margin-right: .25rem; }
+.dt-sum-item { background: var(--bs-tertiary-bg); border-radius: 999px; padding: .2rem .65rem; white-space: nowrap; }
+.dt-kb-wrap:focus { outline: none; }
+tr.dt-kb > * { box-shadow: inset 0 0 0 9999px rgba(200, 30, 30, .07) !important; }
+tr.dt-kb > :first-child { box-shadow: inset 3px 0 0 var(--fs), inset 0 0 0 9999px rgba(200, 30, 30, .07) !important; }
+/* hustota riadkov */
+[data-dt-density="compact"] table.dataTable > tbody > tr > td { padding-top: .15rem !important; padding-bottom: .15rem !important; font-size: .85rem; }
+[data-dt-density="compact"] table.dataTable .btn-sm { --bs-btn-padding-y: .1rem; --bs-btn-padding-x: .35rem; }
+[data-dt-density="large"] table.dataTable > tbody > tr > td { padding-top: .75rem !important; padding-bottom: .75rem !important; font-size: 1.05rem; }
+.buttons-onlysel.d-none { display: none !important; }

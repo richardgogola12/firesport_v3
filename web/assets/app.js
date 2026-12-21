@@ -6,7 +6,20 @@
   FS.uid = () => document.querySelector('meta[name="fs-uid"]')?.content || '0';
   FS.csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
 
-  FS.api = async function (action, data = {}, method = 'POST') {
+  /* Ochrana pred dvojitým odoslaním: rovnaká zmena (akcia + dáta), ktorá ešte beží, sa nepošle druhýkrát –
+     dvojklik na „Uložiť“ / „Zapísať“ vráti ten istý výsledok. Počas zápisu je tlačidlo, ktoré ho spustilo, vypnuté. */
+  const pending = new Map();
+  FS.api = function (action, data = {}, method = 'POST') {
+    if (method === 'GET') return apiCall(action, data, method);
+    const key = action + '|' + JSON.stringify(data);
+    if (pending.has(key)) return pending.get(key);
+    const btn = document.activeElement && document.activeElement.matches && document.activeElement.matches('button:not([disabled]),input[type=submit]:not([disabled])') ? document.activeElement : null;
+    if (btn) btn.disabled = true;
+    const pr = apiCall(action, data, method).finally(() => { pending.delete(key); if (btn) btn.disabled = false; });
+    pending.set(key, pr);
+    return pr;
+  };
+  const apiCall = async function (action, data = {}, method = 'POST') {
     let url = 'api.php?action=' + encodeURIComponent(action);
     const opt = { method, headers: { 'X-CSRF-Token': FS.csrf() }, credentials: 'same-origin' };
     if (method === 'GET') {
@@ -85,6 +98,13 @@
   }).catch(() => {});
   const dtPending = {};
   window.addEventListener('pagehide', () => Object.keys(dtPending).forEach(k => { clearTimeout(dtSaveTimers[k]); dtServerSave(k, dtPending[k]); delete dtPending[k]; }));
+  // uloží stav tabuľky (pohľad) – do prehliadača aj k účtu
+  FS.dtSaveState = function (settings, data) {
+    const k = FS.dtKey(settings);
+    try { localStorage.setItem('fs3_dt_' + FS.uid() + '_' + k, JSON.stringify(data)); } catch (e) { }
+    delete dtPending[k]; clearTimeout(dtSaveTimers[k]);
+    return FS.csrf() ? dtServerSave(k, data) : Promise.resolve();
+  };
   FS.dtStateReset = function (api) {
     const s = api.settings()[0], k = FS.dtKey(s);
     localStorage.removeItem('fs3_dt_' + FS.uid() + '_' + k);
@@ -117,10 +137,12 @@
     // (udalosti stateSaveParams/stateLoadParams nebublajú – preto ako predvolené voľby)
     // fsV = verzia rozloženia stĺpcov – starší uložený stav (iné poradie stĺpcov) sa nepoužije
     const DT_STATE_V = 3;
-    DataTable.defaults.stateSaveParams = function (settings, data) { data.fsW = settings._fsW || {}; data.fsV = DT_STATE_V; };
+    DataTable.defaults.stateSaveParams = function (settings, data) { data.fsW = settings._fsW || {}; data.fsV = DT_STATE_V; data.fsRng = settings._fsRngText || {}; (settings._fsSaveHooks || []).forEach(f => f(data)); };
     DataTable.defaults.stateLoadParams = function (settings, data) {
       if (data.fsV !== DT_STATE_V) return false;
       settings._fsW = Object.assign({}, data.fsW || {});
+      settings._fsRngText = Object.assign({}, data.fsRng || {});
+      settings._fsLoaded = data;
     };
 
     /* ---------- Zmena šírky stĺpcov ťahaním (myš aj dotyk) ---------- */
@@ -130,13 +152,17 @@
       let st = document.getElementById('fsw-' + wid);
       if (!st) { st = document.createElement('style'); st.id = 'fsw-' + wid; document.head.appendChild(st); }
       const W = s._fsW || {};
-      st.textContent = Object.keys(W).map(i => {
-        const vi = api.column(+i).index('visible');
+      // kľúč = pôvodný index stĺpca (nemení sa ani po presune stĺpcov)
+      st.textContent = Object.keys(W).map(k => {
+        const i = s.aoColumns.findIndex((c, ci) => String(c._crOriginalIdx ?? ci) === String(k));
+        if (i < 0) return '';
+        const vi = api.column(i).index('visible');
         if (vi === null || vi === undefined) return '';
         const sel = `#${CSS.escape(wid)} table > * > tr > :nth-child(${vi + 1})`;
         return `${sel}{width:${W[i]}px!important;min-width:${W[i]}px!important;max-width:${W[i]}px!important;white-space:normal!important;overflow-wrap:anywhere}`;
       }).join('\n');
     };
+    FS._applyWidths = applyWidths;
     let fsResizing = false;
     document.addEventListener('click', (e) => { if (fsResizing) { e.stopPropagation(); e.preventDefault(); fsResizing = false; } }, true);
     $(document).on('init.dt', (e, settings) => {
@@ -147,6 +173,7 @@
       api.columns().every(function (i) {
         const th = this.header();
         if (!th || th.querySelector('.dt-rsz')) return;
+        const key = settings.aoColumns[i]._crOriginalIdx ?? i;
         th.classList.add('dt-rsz-th');
         const h = document.createElement('span');
         h.className = 'dt-rsz'; h.title = 'Ťahaním zmeníš šírku, dvojklikom vrátiš pôvodnú';
@@ -155,7 +182,7 @@
         const move = (ev) => {
           const w = Math.max(36, Math.round(w0 + ev.clientX - x0));
           if (Math.abs(ev.clientX - x0) > 2) moved = true;
-          settings._fsW[i] = w;
+          settings._fsW[key] = w;
           cancelAnimationFrame(raf);
           raf = requestAnimationFrame(() => { applyWidths(api); api.columns.adjust(); });
         };
@@ -173,8 +200,10 @@
           h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
         });
         h.addEventListener('click', (ev) => ev.stopPropagation());
+        // ťahanie úchytky nesmie spustiť presun stĺpca (ColReorder) ani zoradenie
+        ['mousedown', 'touchstart'].forEach(t => h.addEventListener(t, (ev) => ev.stopPropagation(), { passive: true }));
         h.addEventListener('dblclick', (ev) => {
-          ev.stopPropagation(); delete settings._fsW[i];
+          ev.stopPropagation(); delete settings._fsW[key];
           applyWidths(api); api.columns.adjust(); api.state.save();
         });
       });
@@ -284,26 +313,107 @@
     return j.data || [];
   };
 
+  /* Rozsah vo filtri: „a..b“, „a - b“, „>a“, „<=b“ – čísla (15,30) aj dátumy (1. 6. 2026, rok 2025) */
+  FS.parseNum = (v) => { const x = String(v ?? '').replace(/\s/g, '').replace(',', '.'); return x !== '' && isFinite(x) ? parseFloat(x) : null; };
+  FS.parseDate = (v, isMax) => {
+    v = String(v ?? '').trim(); let m;
+    if ((m = v.match(/^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/))) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    if ((m = v.match(/^(\d{4})-(\d{2})-(\d{2})/))) return m[0];
+    if (/^\d{4}$/.test(v)) return v + (isMax ? '-12-31' : '-01-01');
+    return null;
+  };
+  FS.parseRange = (v, type) => {
+    v = String(v || '').trim(); if (!v) return null;
+    const conv = (x, isMax) => type === 'date' ? FS.parseDate(x, isMax) : FS.parseNum(x);
+    let m = v.match(/^(>=|<=|>|<)\s*(.+)$/);
+    if (m) { const x = conv(m[2], m[1][0] === '<'); if (x === null) return null; return m[1][0] === '>' ? [x, null, m[1] === '>=', true] : [null, x, true, m[1] === '<=']; }
+    let p = v.split(/\s*(?:\.\.|–|—|\s-\s)\s*/);
+    if (p.length !== 2 && type !== 'date') p = v.split(/\s*-\s*/);
+    if (p.length !== 2) return null;
+    const a = p[0] === '' ? null : conv(p[0], false), b = p[1] === '' ? null : conv(p[1], true);
+    if ((p[0] !== '' && a === null) || (p[1] !== '' && b === null) || (a === null && b === null)) return null;
+    return [a, b, true, true];
+  };
+  const inRange = (x, r) => x !== null && x !== '' && !(r[0] !== null && (r[2] ? x < r[0] : x <= r[0])) && !(r[1] !== null && (r[3] ? x > r[1] : x >= r[1]));
+  // lokálne (neserverové) tabuľky: filter od–do cez vlastnú funkciu
+  if (window.DataTable) DataTable.ext.search.push(function (settings, data, idx) {
+    const R = settings._fsRanges; if (!R) return true;
+    for (const [i, rg] of R) {
+      const ci = settings.aoColumns.indexOf(i); if (ci < 0) continue;
+      const raw = data[ci];
+      const x = rg.type === 'date' ? FS.parseDate(raw) : FS.parseNum(String(raw).replace(/[^\d,.\-]/g, ''));
+      if (!inRange(x, rg.r)) return false;
+    }
+    return true;
+  });
+
   FS.columnFilters = function (dt, specs) {
+    const S = dt.settings()[0];
+    const srv = FS.dtServer(dt);
     const $thead = $(dt.table().header());
     const $tr = $('<tr class="dt-filters"></tr>');
-    dt.columns().every(function (i) {
-      const sp = specs[i];
-      const col = this;
+    const cells = new Map(); // nastavenia stĺpca → bunka filtra (stabilné aj po presune stĺpcov)
+    S._fsRanges = S._fsRanges || new Map();
+    S._fsRngText = S._fsRngText || {};
+    const idxOf = (co) => S.aoColumns.indexOf(co);
+    const origOf = (co, i) => co._crOriginalIdx ?? i;
+    const tip = 'Text, alebo rozsah: 15..16, 1. 6. 2026 - 31. 8. 2026, >16, <=15,5';
+    S.aoColumns.forEach((co, i) => {
+      const sp = specs[origOf(co, i)];
       const $th = $('<th></th>');
+      cells.set(co, $th);
+      co._fsFlt = sp || null;
       if (sp) {
         let $el;
         if (sp.type === 'select' || sp.type === 'bool') {
-          $el = $('<select class="form-select form-select-sm"><option value="">Všetko</option></select>');
-          const opts = sp.type === 'bool' ? [{ id: '1', text: 'Áno' }, { id: '0', text: 'Nie' }] : (sp.options || []);
-          const srv = FS.dtServer(dt);
-          // serverová tabuľka filtruje presnou hodnotou (ID), lokálna regulárnym výrazom podľa textu
-          opts.forEach(o => $el.append($('<option>').val(sp.type === 'bool' ? o.id : (srv ? (o.id ?? o.text) : o.text)).text(o.text)));
-          $el.on('change', function () { srv ? col.search(this.value).draw() : col.search(this.value === '' ? '' : '^' + reEsc(this.value) + '$', true, false).draw(); });
+          // viacnásobný výber (zaškrtávacie políčka)
+          const opts = (sp.type === 'bool' ? [{ id: '1', text: 'Áno' }, { id: '0', text: 'Nie' }] : (sp.options || []))
+            .map(o => ({ v: String(sp.type === 'bool' ? o.id : (srv ? (o.id ?? o.text) : o.text)), text: o.text }));
+          $el = $(`<div class="dropdown dt-msel"><button type="button" class="form-select form-select-sm text-start text-truncate" data-bs-toggle="dropdown" data-bs-auto-close="outside">Všetko</button>
+            <div class="dropdown-menu p-2 shadow-sm dt-msel-menu"><div class="dt-msel-list"></div><div class="mt-2 border-top pt-2"><button type="button" class="btn btn-sm btn-light w-100" data-none><i class="bi bi-x-lg"></i> Zrušiť filter</button></div></div></div>`);
+          const $list = $el.find('.dt-msel-list'), $menu = $el.find('.dt-msel-menu');
+          // menu sa počas zobrazenia presunie do <body> – inak by ho prekrývala posúvaná časť tabuľky
+          $el.on('show.bs.dropdown', () => $menu.appendTo(document.body)).on('hidden.bs.dropdown', () => $menu.appendTo($el));
+          if (opts.length > 8) $list.before('<input type="search" class="form-control form-control-sm mb-2" placeholder="Hľadať…">');
+          opts.forEach((o, k) => $list.append($('<label class="dropdown-item d-flex align-items-center gap-2 small"></label>')
+            .append($('<input type="checkbox" class="form-check-input m-0">').val(o.v), $('<span></span>').text(o.text))));
+          const apply = () => {
+            const vals = $list.find('input:checked').map((k, x) => x.value).get();
+            const txt = $list.find('input:checked').map((k, x) => $(x).next().text()).get();
+            $el.find('[data-bs-toggle]').text(!vals.length ? 'Všetko' : (vals.length === 1 ? txt[0] : vals.length + ' vybrané')).toggleClass('dt-flt-on', !!vals.length);
+            const col = dt.column(idxOf(co));
+            if (srv) col.search(vals.join('|')).draw();
+            else col.search(vals.length ? '^(' + vals.map(reEsc).join('|') + ')$' : '', true, false).draw();
+          };
+          $menu.on('change', 'input[type=checkbox]', apply);
+          $menu.on('click', '[data-none]', () => { $list.find('input').prop('checked', false); apply(); bootstrap.Dropdown.getOrCreateInstance($el.find('[data-bs-toggle]')[0]).hide(); });
+          $menu.on('click mousedown keydown', e => e.stopPropagation());
+          $menu.on('input', 'input[type=search]', function () { const q = this.value.toLowerCase(); $list.children().each(function () { $(this).toggleClass('d-none', !$(this).text().toLowerCase().includes(q)); }); });
+          $el.data('fsSet', (v) => {
+            // obnova z uloženého stavu: serverová hodnota „a|b“, lokálna „^(a|b)$“
+            let parts = String(v || '');
+            if (!srv) parts = parts.replace(/^\^\(?/, '').replace(/\)?\$$/, '');
+            const set = new Set(srv ? parts.split('|') : parts.split(/(?<!\\)\|/).map(x => x.replace(/\\(.)/g, '$1')));
+            $list.find('input').each(function () { this.checked = !!v && this.value.split('|').every(x => set.has(x)); });
+            const txt = $list.find('input:checked').map((k, x) => $(x).next().text()).get();
+            $el.find('[data-bs-toggle]').text(!txt.length ? 'Všetko' : (txt.length === 1 ? txt[0] : txt.length + ' vybrané')).toggleClass('dt-flt-on', !!txt.length);
+          });
         } else {
-          $el = $('<input class="form-control form-control-sm" placeholder="Filter…">').attr('type', sp.type === 'date' ? 'text' : 'search');
+          const rtype = sp.type === 'date' ? 'date' : 'num';
+          $el = $('<input class="form-control form-control-sm" placeholder="Filter…">').attr({ type: 'search', title: tip });
           let tmr;
-          $el.on('input', function () { clearTimeout(tmr); const v = this.value; tmr = setTimeout(() => col.search(v).draw(), FS.dtServer(dt) ? 400 : 200); });
+          $el.on('input', function () {
+            clearTimeout(tmr); const v = this.value;
+            $(this).toggleClass('dt-flt-on', !!v);
+            tmr = setTimeout(() => {
+              const col = dt.column(idxOf(co));
+              const rg = !srv && FS.parseRange(v, rtype);
+              if (rg) { S._fsRanges.set(co, { r: rg, type: rtype }); S._fsRngText[origOf(co, idxOf(co))] = v; col.search(''); }
+              else { S._fsRanges.delete(co); delete S._fsRngText[origOf(co, idxOf(co))]; col.search(v); }
+              dt.draw();
+            }, srv ? 400 : 200);
+          });
+          $el.data('fsSet', (v) => { $el.val(v || '').toggleClass('dt-flt-on', !!v); });
         }
         $el.on('click mousedown keydown', e => e.stopPropagation());
         $th.append($el);
@@ -312,18 +422,23 @@
     });
     $thead.append($tr);
     // obnov hodnoty filtrov z uloženého stavu tabuľky
-    const unRe = (v) => v.replace(/^\^/, '').replace(/\$$/, '').replace(/\\(.)/g, '$1');
-    const fill = () => dt.columns().every(function (i) {
-      const sp = specs[i]; if (!sp) return;
-      const v = this.search() || '';
-      const $el = $tr.children().eq(i).find('input,select');
-      $el.val(sp.type === 'select' || sp.type === 'bool' ? unRe(v) : v);
+    const fill = () => {
+      cells.forEach(($th, co) => {
+        if (!co._fsFlt) return;
+        const ci = idxOf(co), set = $th.children().first().data('fsSet');
+        const rt = S._fsRngText[origOf(co, ci)];
+        if (rt && !srv) { const rg = FS.parseRange(rt, co._fsFlt.type === 'date' ? 'date' : 'num'); if (rg) S._fsRanges.set(co, { r: rg, type: co._fsFlt.type === 'date' ? 'date' : 'num' }); set && set(rt); return; }
+        set && set(dt.column(ci).search() || '');
+      });
       const st = dt.state.loaded();
       if (st && st.fsFlt === false) { $tr.addClass('d-none'); $btn.removeClass('active'); }
-    });
+      if (S._fsRanges.size) dt.draw(false);
+    };
     dt.on('stateSaveParams', (e, s, data) => { data.fsFlt = !$tr.hasClass('d-none'); });
-    const sync = () => dt.columns().every(function (i) { $tr.children().eq(i).toggle(this.visible() && !$(this.header()).is(':hidden')); });
-    dt.on('responsive-resize column-visibility', () => setTimeout(sync, 0));
+    const sync = () => cells.forEach(($th, co) => { const ci = idxOf(co); $th.toggle(ci >= 0 && dt.column(ci).visible()); });
+    dt.on('column-visibility', () => setTimeout(sync, 0));
+    // po presune stĺpcov preusporiadaj aj riadok filtrov
+    dt.on('columns-reordered', () => { S.aoColumns.forEach(co => { const $c = cells.get(co); if ($c) $tr.append($c); }); sync(); });
     setTimeout(sync, 0);
     const $btn = $('<button type="button" class="btn btn-sm btn-light ms-2" title="Filtre stĺpcov"><i class="bi bi-funnel"></i></button>');
     $btn.on('click', () => { $tr.toggleClass('d-none'); $btn.toggleClass('active'); });
@@ -355,11 +470,16 @@
   };
   FS.exportButtons = function (title) {
     const fname = () => (title || 'export').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '_') + '_' + new Date().toISOString().slice(0, 10);
-    const eo = { columns: ':not(.no-export)', orthogonal: 'export', format: { body: (d) => stripHtml(d), header: (d) => stripHtml(d) } };
+    // exportujú sa iba zobrazené stĺpce (skryté v menu tabuľky sa vynechajú)
+    const eo = { columns: ':visible:not(.no-export)', orthogonal: 'export', format: { body: (d) => stripHtml(d), header: (d) => stripHtml(d) } };
     const base = { exportOptions: eo, title: title || '', filename: fname };
     // pri serverovej tabuľke sa pred exportom načíta celý filter (všetky strany), potom sa vráti pôvodné stránkovanie
     const srv = (inner) => function (e, dt, node, config, cb) {
       const self = this, done = cb || (() => {});
+      // „iba vybrané riadky“ – vybrané políčkami v stĺpci akcií
+      const S = dt.settings()[0], bulk = S._fsBulk;
+      const onlySel = !!(S._fsExpSel && bulk && bulk.sel.size);
+      config.exportOptions = Object.assign({}, config.exportOptions || eo, { rows: onlySel ? (idx, data) => bulk.sel.has(String(data.id)) : undefined });
       const run = () => inner.call(self, e, dt, node, config, done);
       if (!FS.dtServer(dt) || dt.page.len() === -1) return run();
       const len = dt.page.len(), page = dt.page();
@@ -371,6 +491,16 @@
       extend: 'collection', text: '<i class="bi bi-download"></i> <span class="d-none d-sm-inline">Export</span>', className: 'btn-light btn-sm', autoClose: true,
       init: (dt, node) => $(node).removeClass('btn-secondary'),
       buttons: [
+        {
+          text: '<i class="bi bi-square me-2"></i>Iba vybrané riadky', className: 'buttons-onlysel',
+          init: (dt, node) => { const S = dt.settings()[0]; if (!S._fsBulk && !dt.settings()[0].oInit.fsBulk) $(node).addClass('d-none'); },
+          action: function (e, dt, node) {
+            const S = dt.settings()[0]; S._fsExpSel = !S._fsExpSel;
+            const n = S._fsBulk ? S._fsBulk.sel.size : 0;
+            $(node).html(`<i class="bi bi-${S._fsExpSel ? 'check-square-fill text-fs' : 'square'} me-2"></i>Iba vybrané riadky` + (S._fsExpSel ? ` (${n})` : ''));
+            FS.toast(S._fsExpSel ? (n ? `Exportujú sa iba vybrané riadky (${n})` : 'Najprv vyber riadky políčkami v stĺpci akcií') : 'Exportujú sa všetky riadky filtra');
+          },
+        },
         Object.assign({ extend: 'copyHtml5', text: '<i class="bi bi-clipboard me-2"></i>Kopírovať', action: ext('copyHtml5') }, base),
         Object.assign({ extend: 'csvHtml5', text: '<i class="bi bi-filetype-csv me-2"></i>CSV', bom: true, fieldSeparator: ';', action: ext('csvHtml5') }, base),
         Object.assign({ extend: 'excelHtml5', text: '<i class="bi bi-file-earmark-excel me-2"></i>Excel (xlsx)', action: ext('excelHtml5') }, base, { title: '', sheetName: (title || 'Export').slice(0, 31) }),
@@ -669,6 +799,9 @@
     place(); dt.on('init draw', place);
     const upd = () => { const n = bulk.sel.size; $btn.find('.badge').text(n).toggleClass('d-none', !n); };
     bulk.rows = new Map(); // vybrané riadky aj z iných strán (serverová tabuľka má načítanú iba jednu stranu)
+    dt.settings()[0]._fsBulk = bulk;
+    $(dt.table().container()).find('.buttons-onlysel').removeClass('d-none');
+    dt.on('init', () => $(dt.table().container()).find('.buttons-onlysel').removeClass('d-none'));
     $tbl.on('change', '.bulk-sel', function () {
       const r = dt.row($(this).closest('tr')).data(); if (!r) return;
       const id = String(r.id);
@@ -813,8 +946,8 @@
     };
     const canRow = (row) => !def.owned || row._can_edit;
     const bulkRef = { sel: new Set() };
-    const columns = listFields.map((f, i) => ({ data: f.name, render: render(f), className: f.readonly || f.type === 'image' ? '' : 'editable', orderable: f.type !== 'image', defaultContent: '', responsivePriority: i < 2 ? 1 : 10 + i }));
-    if (def.owned) columns.push({ data: '_owner', defaultContent: '', className: 'text-muted small', render: (d) => FS.esc(d), responsivePriority: 50 });
+    const columns = listFields.map((f, i) => ({ data: f.name, title: f.label, render: render(f), className: f.readonly || f.type === 'image' ? '' : 'editable', orderable: f.type !== 'image', defaultContent: '', responsivePriority: i < 2 ? 1 : 10 + i, fsAgg: f.type === 'number' ? 'sum' : undefined }));
+    if (def.owned) columns.push({ data: '_owner', title: 'Autor', defaultContent: '', className: 'text-muted small', render: (d) => FS.esc(d), responsivePriority: 50 });
     columns.unshift({
       data: null, orderable: false, className: 'text-nowrap no-export dt-actions', responsivePriority: 2, render: (d, t, row) =>
         (canRow(row) ? FS.bulkCheck(bulkRef, row) : '') + (opts.rowButtons ? opts.rowButtons(row) : '') + (canRow(row) ?
@@ -830,12 +963,18 @@
       createdRow: (tr, row) => { if (!canRow(row)) tr.classList.add('row-readonly'); },
     });
     const labelField = listFields.find(f => f.type !== 'image' && f.type !== 'bool') || { name: 'id' };
-    bulkRef.sel = FS.bulkDelete(dt, {
+    const bulkObj = FS.bulkDelete(dt, {
       title: opts.title || def.title, canRow,
       label: (r) => [labelField.type === 'select' ? r[labelField.name + '__label'] : r[labelField.name], ...listFields.slice(1, 3).filter(f => f.type !== 'image' && f.type !== 'bool').map(f => f.type === 'select' ? r[f.name + '__label'] : (f.type === 'date' && r[f.name] ? new Date(r[f.name] + 'T00:00:00').toLocaleDateString('sk-SK') : r[f.name]))].filter(x => x !== null && x !== undefined && x !== '').join(' · '),
       warn: entity === 'events' ? 'S udalosťami sa zmažú aj všetky ich pokusy a časy. Zmazanie sa nedá vrátiť späť.' : '',
       remove: (ids) => FS.api('entity_delete_bulk', { entity, ids }),
-    }).sel;
+    });
+    bulkRef.sel = bulkObj.sel;
+    FS.bulkEdit && FS.bulkEdit(dt, bulkObj, {
+      title: opts.title || def.title, canRow,
+      fields: listFields.filter(f => !f.readonly && !['image', 'password'].includes(f.type)).map(f => ({ name: f.name, label: f.label, type: f.type, options: f.options, required: f.required })),
+      save: (ids, field, value) => FS.api('entity_update_bulk', { entity, ids, field, value }),
+    });
     FS.columnFilters(dt, columns.map((c, i) => {
       if (i === 0) return null;
       const f = listFields[i - 1];
@@ -855,7 +994,7 @@
       if ($(e.target).closest('.inline-editor, .select2').length) return;
       const cellIdx = dt.cell(this).index();
       if (!cellIdx) return;
-      const f = listFields[cellIdx.column - 1];
+      const f = listFields[(dt.settings()[0].aoColumns[cellIdx.column]._crOriginalIdx ?? cellIdx.column) - 1];
       const row = dt.row(this).data();
       if (!f || !canRow(row)) return;
       FS.inlineEdit(this, f, row[f.name], async (val) => {
@@ -1249,5 +1388,18 @@
     e.preventDefault();
     try { await FS.api('logout'); } catch (err) { }
     location.href = 'login.php';
+  });
+})();
+
+/* „Všetko“ pri obrovských tabuľkách: server pošle na obrazovku najviac 5 000 riadkov – povedz to pri počte záznamov
+   (export „všetko“ ide mimo obrazovky a dostane všetky riadky) */
+(function () {
+  if (!window.jQuery) return;
+  $(document).on('xhr.dt', function (e, S, json) { if (S) S._fsCapped = json && json.capped ? json.capped : 0; });
+  $(document).on('draw.dt', function (e, S) {
+    if (!S || !S.nTableWrapper) return;
+    const $i = $(S.nTableWrapper).find('.dt-info').first();
+    $i.find('.dt-capped').remove();
+    if (S._fsCapped) $i.append(` <span class="dt-capped text-warning-emphasis">· zobrazených prvých ${Number(S._fsCapped).toLocaleString('sk-SK')} – zúž filter alebo exportuj</span>`);
   });
 })();

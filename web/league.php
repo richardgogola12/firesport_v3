@@ -81,7 +81,8 @@ page_hero($cur['text'] ?? 'Liga', (int)$cur['n_done'] . ' / ' . (int)$cur['n_eve
   <div class="col-12 col-sm-6 col-lg-3"><div class="stat-tile h-100"><div class="st-label">Líder · <?= h($g['sex_name']) ?> <?= h($g['categ_name']) ?></div><div class="st-value sm text-wrap"><?= h($lead['team']) ?></div><div class="st-sub"><?= h($fmtP($lead['total'])) ?> b.<?php if (isset($g['teams'][1])): ?> · náskok <?= h($fmtP($lead['total'] - $g['teams'][1]['total'])) ?> b.<?php endif; ?></div></div></div>
   <?php endforeach; ?>
 </div>
-<?php if (true): ?>
+<?php if (true): $rounds = count($st['events']) <= 30 ? $st['events'] : []; /* priveľa kôl – stĺpce po kolách by stránku zahltili */ ?>
+  <?php if (!$rounds && $st['events']): ?><div class="alert alert-light small"><i class="bi bi-info-circle"></i> Ročník má <?= count($st['events']) ?> kôl – body po jednotlivých kolách nájdeš vo výsledkoch každej súťaže, tu je iba súčet.</div><?php endif; ?>
   <?php foreach ($st['groups'] as $g): if (!$g['teams']) continue; ?>
   <div class="card shadow-sm mb-3 results-group"><div class="card-body p-2 p-sm-3">
     <div class="group-title"><span class="dot"></span><?= h($g['sex_name']) ?> · <?= h($g['categ_name']) ?></div>
@@ -89,7 +90,7 @@ page_hero($cur['text'] ?? 'Liga', (int)$cur['n_done'] . ' / ' . (int)$cur['n_eve
     <table class="table table-sm table-striped table-results align-middle mb-0">
       <thead><tr>
         <th class="text-center">Por.</th><th>Družstvo</th>
-        <?php foreach ($st['events'] as $i => $e): ?>
+        <?php foreach ($rounds as $i => $e): ?>
           <th class="text-center small" title="<?= h($e['name1'] . ' ' . $e['name2']) ?>"><a href="results.php?id=<?= (int)$e['id'] ?>" class="text-reset"><?= $i + 1 ?>. kolo<br><span class="text-muted fw-normal"><?= h(date('j.n.', strtotime($e['event_date']))) ?></span></a></th>
         <?php endforeach; ?>
         <th class="text-end">Najlepší čas</th>
@@ -100,14 +101,9 @@ page_hero($cur['text'] ?? 'Liga', (int)$cur['n_done'] . ' / ' . (int)$cur['n_eve
         <tr>
           <td class="text-center"><span class="place-badge place-<?= (int)$tm['rank'] ?>"><?= (int)$tm['rank'] ?></span></td>
           <td class="fw-semibold"><?= $tm['team_id'] ? '<a class="team-link" href="team.php?id=' . (int)$tm['team_id'] . '">' . h($tm['team']) . '</a>' : h($tm['team']) ?></td>
-          <?php foreach ($st['events'] as $e): $pe = $tm['per_event'][$e['id']] ?? null; ?>
-            <td class="text-center">
-              <?php if ($pe): ?>
-                <?php if ($pe['place']): ?><b><?= h($fmtP($pe['points'])) ?></b> <small class="text-muted">(<?= (int)$pe['place'] ?>.)</small>
-                <?php else: ?><small class="text-muted"><?= h($pe['flag'] ?? '') ?></small><?php endif; ?>
-              <?php endif; ?>
-            </td>
-          <?php endforeach; ?>
+          <?php foreach ($rounds as $e): $pe = $tm['per_event'][$e['id']] ?? null;
+            echo '<td class="text-center">', $pe ? ($pe['place'] ? '<b>' . h($fmtP($pe['points'])) . '</b> <small class="text-muted">(' . (int)$pe['place'] . '.)</small>' : '<small class="text-muted">' . h($pe['flag'] ?? '') . '</small>') : '', '</td>';
+          endforeach; ?>
           <td class="text-end time-cell"><?= h(fmt_time($tm['best'])) ?></td>
           <td class="text-center"><span class="badge text-bg-warning fs-6"><?= h($fmtP($tm['total'])) ?></span></td>
         </tr>

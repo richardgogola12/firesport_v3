@@ -59,6 +59,7 @@ function page_header(string $title, string $active = '', array $opts = []): void
 <link href="assets/vendor/dataTables.bootstrap5.min.css" rel="stylesheet">
 <link href="assets/vendor/responsive.bootstrap5.min.css" rel="stylesheet">
 <link href="assets/vendor/buttons.bootstrap5.min.css" rel="stylesheet">
+<link href="assets/vendor/colReorder.bootstrap5.min.css" rel="stylesheet">
 <link href="assets/vendor/select2.min.css" rel="stylesheet">
 <link href="assets/vendor/select2-bootstrap-5-theme.min.css" rel="stylesheet">
 <link href="assets/app.css?v=<?= $v ?>" rel="stylesheet">
@@ -181,9 +182,12 @@ function page_footer(array $scripts = [], string $inline = ''): void
 <script src="assets/vendor/jszip.min.js"></script>
 <script src="assets/vendor/buttons.html5.min.js"></script>
 <script src="assets/vendor/buttons.print.min.js"></script>
+<script src="assets/vendor/dataTables.colReorder.min.js"></script>
+<script src="assets/vendor/colReorder.bootstrap5.min.js"></script>
 <script src="assets/vendor/select2.min.js"></script>
 <script src="assets/vendor/Sortable.min.js"></script>
 <script src="assets/app.js?v=<?= $v ?>"></script>
+<script src="assets/dt-plus.js?v=<?= $v ?>"></script>
 <?php foreach ($scripts as $s): ?>
 <script src="assets/<?= h($s) ?>?v=<?= $v ?>"></script>
 <?php endforeach; ?>

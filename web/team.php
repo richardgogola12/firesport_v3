@@ -113,16 +113,16 @@ $('[data-autosubmit]').on('change', function () { this.form.submit(); });
 if (document.getElementById('teamAttempts')) {
   const ft = (v) => FS.fmtTime(v);
   const cols = [
-    { title: 'Dátum', data: 'date', render: (d, t) => t === 'display' || t === 'export' ? new Date(d + 'T00:00:00').toLocaleDateString('sk-SK') : d, flt: { type: 'text' } },
+    { title: 'Dátum', data: 'date', render: (d, t) => t === 'display' || t === 'export' ? new Date(d + 'T00:00:00').toLocaleDateString('sk-SK') : d, flt: { type: 'date' } },
     { title: 'Udalosť', data: 'event', render: (d, t, r) => t === 'display' ? `<a href="results.php?id=${r.event_id}">${FS.esc(d)}</a>` : d, flt: { type: 'text' } },
     { title: 'Druh', data: 'type', render: (d, t, r) => (t === 'display' ? FS.esc(d || '') : (d || '')) + (r.competitive ? '' : (t === 'display' ? ' <span class="badge text-bg-light">mimo súťaž</span>' : ' (mimo súťaž)')), flt: { type: 'text' } },
     { title: 'Družstvo', data: 'squad', render: (d, t) => t === 'display' ? FS.esc(d) : d, flt: { type: 'text' } },
     { title: 'Kategória', data: 'cat', render: (d, t) => t === 'display' ? FS.esc(d) : d, flt: { type: 'select', options: TEAM.cats.map(c => ({ id: c, text: c })) } },
-    ...TEAM.tts.map(tt => ({ title: tt.code, data: 't' + tt.id, className: 'text-end time-cell', render: (d) => ft(d), flt: { type: 'text' } })),
-    { title: 'Výsledný čas', data: 'final', className: 'text-end final-time', render: (d) => ft(d), flt: { type: 'text' } },
+    ...TEAM.tts.map(tt => ({ title: tt.code, data: 't' + tt.id, className: 'text-end time-cell', render: (d) => ft(d), flt: { type: 'number' }, fsAgg: 'time' })),
+    { title: 'Výsledný čas', data: 'final', className: 'text-end final-time', render: (d) => ft(d), flt: { type: 'number' }, fsAgg: 'time' },
     { title: 'Verdikt', data: 'flag', className: 'text-center', render: (d, t, r) => t === 'display' ? (d ? `<span class="badge text-bg-${FS.esc(r.flag_color)}" title="${FS.esc(r.flag_name)}">${FS.esc(d)}</span>` : '') : (d || ''), flt: { type: 'select', options: TEAM.flags.map(f => ({ id: f, text: f })) } },
-    { title: 'Miesto', data: 'place', className: 'text-center', render: (d, t, r) => t === 'display' ? (d ? `<span class="place-badge place-${+d}">${+d}</span> <small class="text-muted">/ ${+r.of}</small>` : '') : (d || ''), flt: { type: 'text' } },
-    { title: 'Lig. body', data: 'league_points', className: 'text-center', render: (d) => d === null || d === undefined ? '' : String(+d).replace('.', ','), flt: { type: 'text' } },
+    { title: 'Miesto', data: 'place', className: 'text-center', render: (d, t, r) => t === 'display' ? (d ? `<span class="place-badge place-${+d}">${+d}</span> <small class="text-muted">/ ${+r.of}</small>` : '') : (d || ''), flt: { type: 'number' }, fsAgg: 'num' },
+    { title: 'Lig. body', data: 'league_points', className: 'text-center', render: (d) => d === null || d === undefined ? '' : String(+d).replace('.', ','), flt: { type: 'number' }, fsAgg: 'sum' },
   ];
   new DataTable('#teamAttempts', {
     serverSide: true,

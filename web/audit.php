@@ -12,16 +12,7 @@ const ENT = { attempt: 'Pokus', events: 'Udalosť', event: 'Udalosť', teams: 'D
 const dt = new DataTable('#audit', {
   // stránkovanie a hľadanie na serveri – história môže byť veľmi dlhá
   serverSide: true,
-  ajax: {
-    url: 'api.php?action=audit_list',
-    data: (d) => {
-      const un = (v) => String(v || '').replace(/^\^/, '').replace(/\$$/, '').replace(/\\(.)/g, '$1');
-      const act = un(d.columns[2].search.value);
-      d.columns[2].search.value = act ? (Object.keys(FS.auditActions).find(k => FS.auditActions[k][0] === act) || act) : '';
-      const ent = un(d.columns[3].search.value);
-      d.columns[3].search.value = ent ? Object.keys(ENT).filter(k => ENT[k] === ent).join(',') || ent : '';
-    },
-  },
+  ajax: { url: 'api.php?action=audit_list' },
   order: [[0, 'desc']], scrollX: true, language: FS.dtLang,
   layout: { topStart: ['pageLength', { buttons: FS.exportButtons('História zmien') }], topEnd: 'search' },
   columns: [
@@ -34,5 +25,6 @@ const dt = new DataTable('#audit', {
     { title: 'Zmeny', data: 'changes', orderable: false, render: (d, t) => t === 'display' ? FS.auditChanges(d) : (d || '') },
   ],
 });
-FS.columnFilters(dt, [{ type: 'text' }, { type: 'text' }, { type: 'select', options: Object.values(FS.auditActions).map(x => ({ text: x[0] })) }, { type: 'select', options: [...new Set(Object.values(ENT))].map(x => ({ text: x })) }, { type: 'text' }, { type: 'text' }, null]);
+const entOpts = [...new Set(Object.values(ENT))].map(lbl => ({ id: Object.keys(ENT).filter(k => ENT[k] === lbl).join('|'), text: lbl }));
+FS.columnFilters(dt, [{ type: 'date' }, { type: 'text' }, { type: 'select', options: Object.entries(FS.auditActions).map(([k, x]) => ({ id: k, text: x[0] })) }, { type: 'select', options: entOpts }, { type: 'text' }, { type: 'text' }, null]);
 JS);
