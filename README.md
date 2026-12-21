@@ -57,6 +57,10 @@ Administrácia → **Import histórie PDHL** (`import_pdhl.php`). Nahrajú sa XL
 - Súbory sa dajú importovať aj **každý zvlášť**: iba udalosti (bez výsledkov), alebo iba výsledky – tie sa doplnia do existujúcej udalosti bez pokusov (rovnaký deň a miesto/ročník), chýbajúca udalosť sa vytvorí z riadkov výsledkov.
 - Udalosť sa preskočí, ak už existuje udalosť v ten istý deň s rovnakým názvom, miestom alebo v tom istom ročníku. Pred ostrým importom sa urobí záloha DB; všetko alebo nič.
 
+## Hromadné mazanie
+
+V každej upravovateľnej tabuľke (číselníky, udalosti, pokusy udalosti) je pri vyhľadávaní tlačidlo **Hromadne zmazať**. Zmaže buď zaškrtnuté riadky (políčko v stĺpci akcií), alebo všetko, čo práve zobrazuje vyhľadávanie a filtre v stĺpcoch. Pred zmazaním ukáže zoznam a treba potvrdiť. Na serveri: oprávnenie pre každý záznam, všetko alebo nič, každý záznam do histórie zmien. Používané záznamy (družstvo s pokusmi, ročník s udalosťami, číselník v použití) a vlastný účet sa preskočia. História zmien sa hromadne mazať nedá.
+
 ## Pravidlá výpočtu
 - Výsledný čas = väčší z časov LP / PP.
 - Pri rovnosti výsledného času rozhoduje rýchlejší terč (menší čas); úplná rovnosť = rovnaké miesto, ďalšie miesto sa vynechá.

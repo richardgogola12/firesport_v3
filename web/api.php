@@ -319,6 +319,65 @@ try {
             error_log('[firesport] import ' . $e['name'] . ' by user ' . current_user()['id'] . ': +' . $r['inserted'] . ' ~' . $r['updated']);
             json_out($r);
 
+        case 'entity_delete_bulk':
+            // hromadné mazanie záznamov číselníka / udalostí – všetko alebo nič, každý záznam do histórie
+            $u = need_login();
+            $e = entity((string)inp('entity'));
+            if (!$e || !entity_can($e)) json_err('Neznáma entita alebo nemáš oprávnenie.', 403);
+            $ids = array_values(array_unique(array_filter(array_map('intval', (array)inp('ids', [])))));
+            if (!$ids) json_err('Nie je vybraný žiadny záznam.');
+            if (count($ids) > 5000) json_err('Naraz môžeš zmazať najviac 5000 záznamov.');
+            $deleted = 0; $skipped = 0;
+            $pdo = db();
+            $pdo->beginTransaction();
+            try {
+                foreach ($ids as $id) {
+                    if ($e['name'] === 'users' && $id === (int)$u['id']) { $skipped++; continue; } // seba nie
+                    if (!entity_can_row($e, $id)) throw new RuntimeException('Záznam #' . $id . ' môže zmazať iba jeho autor.');
+                    // záznamy, ktoré niečo používa, sa preskočia (inak by zostali pokusy bez družstva a pod.)
+                    $usedBy = ['teams' => ['attempts', 'team_id'], 'leagues' => ['league_seasons', 'league_id'], 'league_seasons' => ['events', 'league_season_id'],
+                        'sex_types' => ['attempts', 'sex_type_id'], 'categ_types' => ['attempts', 'categ_type_id'], 'flag_types' => ['attempts', 'flag_type_id'],
+                        'event_types' => ['events', 'event_type_id'], 'time_types' => ['attempt_times', 'time_type_id']][$e['name']] ?? null;
+                    if ($usedBy && q('SELECT 1 FROM ' . t($usedBy[0]) . ' WHERE ' . $usedBy[1] . '=? LIMIT 1', [$id])->fetchColumn()) { $skipped++; continue; }
+                    $before = entity_row_snapshot($e, $id);
+                    if ($before === null) { $skipped++; continue; }
+                    entity_delete($e, $id);
+                    audit('delete', $e['name'], $id, $e['name'] === 'events' ? $id : null, $before, null, $e['title'] . ' (hromadne)');
+                    $deleted++;
+                }
+                $pdo->commit();
+            } catch (Throwable $ex) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                json_err('Nič sa nezmazalo: ' . $ex->getMessage(), 422);
+            }
+            json_out(['ok' => true, 'deleted' => $deleted, 'skipped' => $skipped]);
+
+        case 'attempts_delete_bulk':
+            $eid = (int)inp('event_id');
+            need_event_owner($eid);
+            $ids = array_values(array_unique(array_filter(array_map('intval', (array)inp('ids', [])))));
+            if (!$ids) json_err('Nie je vybraný žiadny pokus.');
+            if (count($ids) > 5000) json_err('Priveľa pokusov naraz.');
+            $mine = array_map('intval', q('SELECT id FROM ' . t('attempts') . ' WHERE event_id=?', [$eid])->fetchAll(PDO::FETCH_COLUMN));
+            if (array_diff($ids, $mine)) json_err('Niektoré pokusy nepatria k tejto udalosti.', 403);
+            $pdo = db();
+            $pdo->beginTransaction();
+            try {
+                foreach ($ids as $id) {
+                    $before = snap($id);
+                    audit('delete', 'attempt', $id, $eid, $before, null, 'Pokus (hromadne): ' . ($before['družstvo'] ?? ''));
+                    q('DELETE FROM ' . t('attempt_times') . ' WHERE attempt_id=?', [$id]);
+                    q('DELETE FROM ' . t('attempts') . ' WHERE id=?', [$id]);
+                }
+                $in = implode(',', $ids);
+                q('UPDATE ' . t('events') . " SET base_attempt_id=IF(base_attempt_id IN ($in),NULL,base_attempt_id), last_attempt_id=IF(last_attempt_id IN ($in),NULL,last_attempt_id) WHERE id=?", [$eid]);
+                $pdo->commit();
+            } catch (Throwable $ex) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                json_err('Nič sa nezmazalo: ' . $ex->getMessage(), 422);
+            }
+            json_out(['ok' => true, 'deleted' => count($ids), 'skipped' => 0]);
+
         case 'pdhl_import':
             // import histórie PDHL – náhľad (commit=0, všetko sa vráti späť) alebo ostrý import (commit=1)
             $u = need_admin();

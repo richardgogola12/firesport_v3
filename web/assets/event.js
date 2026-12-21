@@ -2,6 +2,7 @@
 window.FSEvent = (function () {
   'use strict';
   let EV, L, dt, baseId = null, rows = [];
+  const bulkRef = { sel: new Set() };
   const opt = (list, withEmpty = true) => (withEmpty ? '<option value=""></option>' : '') + list.map(o => `<option value="${o.id}">${FS.esc(o.text)}</option>`).join('');
   const flagById = (id) => L.flags.find(f => String(f.id) === String(id));
   const flagBadge = (r) => r.flag_code ? `<span class="badge text-bg-${FS.esc(r.flag_color || 'secondary')}" title="${FS.esc(r.flag_name)}">${FS.esc(r.flag_code)}</span>` : '';
@@ -33,7 +34,7 @@ window.FSEvent = (function () {
     if (EV.league) cols.push({ title: 'Body', data: 'league_points', className: 'text-center', render: (d, t, r) => r.league_place ? `<span class="badge text-bg-warning">${Number(d)}</span>` : '' });
     cols.push({
       title: '', data: null, className: 'text-end text-nowrap no-export', render: (d, t, r) =>
-        `<button class="btn btn-sm btn-icon ${String(r.id) === String(baseId) ? 'btn-warning' : 'btn-light text-warning'}" data-act="base" title="Na základňu"><i class="bi bi-geo-fill"></i></button> ` +
+        FS.bulkCheck(bulkRef, r) + `<button class="btn btn-sm btn-icon ${String(r.id) === String(baseId) ? 'btn-warning' : 'btn-light text-warning'}" data-act="base" title="Na základňu"><i class="bi bi-geo-fill"></i></button> ` +
         `<button class="btn btn-sm btn-icon btn-light" data-act="edit" title="Upraviť"><i class="bi bi-pencil"></i></button> ` +
         `<button class="btn btn-sm btn-icon btn-light text-danger" data-act="del" title="Zmazať"><i class="bi bi-trash"></i></button>`
     });
@@ -46,6 +47,12 @@ window.FSEvent = (function () {
       initComplete: function () { FS.columnFilters(this.api(), cols.map(c => c.flt || null)); },
       rowCallback: (tr, r) => { tr.dataset.id = r.id; tr.classList.toggle('on-base', String(r.id) === String(baseId)); tr.classList.toggle('opacity-50', !r.is_competitive); },
     });
+
+    bulkRef.sel = FS.bulkDelete(dt, {
+      title: 'pokusy',
+      label: (r) => [r.team_display, r.sex_name, r.categ_name, r.flag_code, r.final_time ? FS.fmtTime(r.final_time) : ''].filter(Boolean).join(' · '),
+      remove: (ids) => FS.api('attempts_delete_bulk', { event_id: EV.id, ids }),
+    }).sel;
 
     // drag & drop poradia
     Sortable.create(document.querySelector('#att tbody'), {

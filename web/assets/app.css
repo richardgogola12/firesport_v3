@@ -353,3 +353,11 @@ a.team-link:hover { color: var(--fs); text-decoration: underline; }
   .table-results thead th { font-size: .62rem; letter-spacing: .02em; }
 }
 @media print { .startno { background: none; color: #000; border: 1.5px solid #000; } }
+
+/* hromadné mazanie */
+.bulk-opt { display: flex; align-items: flex-start; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.bulk-opt:has(input:checked) { border-color: #dc3545; background: #fff5f5; }
+.bulk-opt:has(input:disabled) { opacity: .55; cursor: default; }
+.bulk-prev { max-height: 12rem; overflow: auto; padding-left: 1.1rem; }
+.dt-search:has(.bulk-btn) { display: flex; align-items: center; justify-content: flex-end; flex-wrap: nowrap; }
+.bulk-sel { cursor: pointer; width: 1.1em; height: 1.1em; }

@@ -467,6 +467,76 @@
     let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(draw, 150); });
   };
 
+  /* ---------- Hromadné mazanie v tabuľkách ----------
+   * Zaškrtávacie políčko v stĺpci akcií (FS.bulkCheck) + tlačidlo pri vyhľadávaní.
+   * Zmaže buď zaškrtnuté riadky, alebo všetky riadky, ktoré práve prešli vyhľadávaním a filtrami v stĺpcoch.
+   */
+  FS.bulkCheck = (bulk, row) => bulk ? `<input type="checkbox" class="form-check-input bulk-sel align-middle me-1" title="Vybrať na hromadné zmazanie" ${bulk.sel.has(String(row.id)) ? 'checked' : ''}>` : '';
+  FS.bulkDelete = function (dt, opts) {
+    const bulk = { sel: new Set() };
+    const can = opts.canRow || (() => true);
+    const $tbl = $(dt.table().node());
+    const $btn = $('<button type="button" class="btn btn-sm btn-outline-danger bulk-btn me-2" title="Hromadné mazanie"><i class="bi bi-trash3"></i> <span class="d-none d-sm-inline">Hromadne zmazať</span> <span class="badge text-bg-danger d-none"></span></button>');
+    const place = () => {
+      const $c = $(dt.table().container());
+      if (!$c.find('.bulk-btn').length) $c.find('.dt-search').first().prepend($btn);
+    };
+    place(); dt.on('init draw', place);
+    const upd = () => { const n = bulk.sel.size; $btn.find('.badge').text(n).toggleClass('d-none', !n); };
+    $tbl.on('change', '.bulk-sel', function () {
+      const r = dt.row($(this).closest('tr')).data(); if (!r) return;
+      this.checked ? bulk.sel.add(String(r.id)) : bulk.sel.delete(String(r.id));
+      upd();
+    });
+    dt.on('xhr', () => setTimeout(() => {
+      const ids = new Set(dt.rows().data().toArray().map(r => String(r.id)));
+      [...bulk.sel].forEach(id => ids.has(id) || bulk.sel.delete(id)); upd();
+    }, 0));
+    $btn.on('click', () => {
+      const all = dt.rows().data().toArray();
+      const filtered = dt.rows({ search: 'applied' }).data().toArray().filter(can);
+      const selected = all.filter(r => bulk.sel.has(String(r.id)) && can(r));
+      const total = all.length;
+      const $m = $(`<div class="modal fade" tabindex="-1"><div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title"><i class="bi bi-trash3 text-danger me-2"></i>Hromadné mazanie – ${FS.esc(opts.title || '')}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+          <div class="vstack gap-2 mb-3">
+            <label class="bulk-opt"><input class="form-check-input me-2" type="radio" name="bm" value="sel" ${selected.length ? 'checked' : 'disabled'}><span><b>Vybrané riadky</b> <span class="badge text-bg-secondary">${selected.length}</span><br><small class="text-muted">Zaškrtni riadky políčkom v stĺpci akcií.</small></span></label>
+            <label class="bulk-opt"><input class="form-check-input me-2" type="radio" name="bm" value="flt" ${selected.length ? '' : 'checked'} ${filtered.length ? '' : 'disabled'}><span><b>Všetko, čo zobrazuje filter</b> <span class="badge text-bg-secondary">${filtered.length}</span> <small class="text-muted">z ${total}</small><br><small class="text-muted">Najprv vyfiltruj vyhľadávaním alebo filtrami v stĺpcoch (napr. ročník, dátum, družstvo, verdikt).${opts.canRow ? ' Započítajú sa iba záznamy, ktoré smieš upravovať.' : ''}</small></span></label>
+          </div>
+          <div class="small fw-semibold mb-1">Zmaže sa:</div>
+          <ul class="small bulk-prev mb-2"></ul>
+          <div class="alert alert-warning small py-2 mb-2"><i class="bi bi-exclamation-triangle me-1"></i>${FS.esc(opts.warn || 'Zmazanie sa nedá vrátiť späť.')} Každý zmazaný záznam sa zapíše do histórie zmien.</div>
+          <label class="form-check small"><input class="form-check-input" type="checkbox" data-ok> <span class="form-check-label">Rozumiem, chcem tieto záznamy natrvalo zmazať.</span></label>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Zrušiť</button><button type="button" class="btn btn-danger" data-go disabled><i class="bi bi-trash3"></i> Zmazať <span></span></button></div>
+      </div></div></div>`).appendTo(document.body);
+      const modal = new bootstrap.Modal($m[0]);
+      $m.on('hidden.bs.modal', () => { modal.dispose(); $m.remove(); });
+      const cur = () => $m.find('[name=bm]:checked').val() === 'sel' ? selected : ($m.find('[name=bm]:checked').val() === 'flt' ? filtered : []);
+      const refresh = () => {
+        const list = cur();
+        $m.find('.bulk-prev').html(list.slice(0, 8).map(r => `<li>${FS.esc(opts.label(r))}</li>`).join('') + (list.length > 8 ? `<li class="text-muted">… a ďalších ${list.length - 8}</li>` : '') || '<li class="text-muted">nič</li>');
+        $m.find('[data-go] span').text(list.length ? `(${list.length})` : '');
+        $m.find('[data-go]').prop('disabled', !list.length || !$m.find('[data-ok]').is(':checked'));
+      };
+      $m.on('change', 'input', refresh); refresh();
+      $m.on('click', '[data-go]', async function () {
+        const list = cur(); if (!list.length) return;
+        const $b = $(this).prop('disabled', true).html('<span class="spinner-border spinner-border-sm"></span> Mažem…');
+        try {
+          const r = await opts.remove(list.map(x => x.id));
+          modal.hide(); bulk.sel.clear(); upd();
+          FS.toast(`Zmazaných ${r.deleted}` + (r.skipped ? `, preskočených ${r.skipped}` : ''));
+          dt.ajax.reload(null, false);
+          opts.onDone && opts.onDone();
+        } catch (e) { FS.err(e); $b.prop('disabled', false).html('<i class="bi bi-trash3"></i> Zmazať <span></span>'); refresh(); }
+      });
+      modal.show();
+    });
+    return bulk;
+  };
+
   /* ---------- Generický CRUD (číselníky, udalosti) ---------- */
   FS.crud = async function (wrap, entity, opts = {}) {
     const def = (await FS.api('entity_def', { entity }, 'GET')).def;
@@ -513,12 +583,13 @@
       return FS.esc(data);
     };
     const canRow = (row) => !def.owned || row._can_edit;
+    const bulkRef = { sel: new Set() };
     const columns = listFields.map((f, i) => ({ data: f.name, render: render(f), className: f.readonly || f.type === 'image' ? '' : 'editable', orderable: f.type !== 'image', defaultContent: '', responsivePriority: i < 2 ? 1 : 10 + i }));
     if (def.owned) columns.push({ data: '_owner', defaultContent: '', className: 'text-muted small', render: (d) => FS.esc(d), responsivePriority: 50 });
     columns.push({
       data: null, orderable: false, className: 'text-end text-nowrap no-export', responsivePriority: 2, render: (d, t, row) =>
         (opts.rowButtons ? opts.rowButtons(row) : '') + (canRow(row) ?
-        `<button class="btn btn-sm btn-icon btn-light" data-act="edit" title="Upraviť"><i class="bi bi-pencil"></i></button> ` +
+        FS.bulkCheck(bulkRef, row) + `<button class="btn btn-sm btn-icon btn-light" data-act="edit" title="Upraviť"><i class="bi bi-pencil"></i></button> ` +
         `<button class="btn btn-sm btn-icon btn-light text-danger" data-act="del" title="Zmazať"><i class="bi bi-trash"></i></button>` : '')
     });
     const dt = new DataTable($table[0], {
@@ -527,6 +598,13 @@
       layout: { topStart: ['pageLength', { buttons: FS.exportButtons(opts.title || def.title) }], topEnd: 'search' },
       createdRow: (tr, row) => { if (!canRow(row)) tr.classList.add('row-readonly'); },
     });
+    const labelField = listFields.find(f => f.type !== 'image' && f.type !== 'bool') || { name: 'id' };
+    bulkRef.sel = FS.bulkDelete(dt, {
+      title: opts.title || def.title, canRow,
+      label: (r) => [labelField.type === 'select' ? r[labelField.name + '__label'] : r[labelField.name], ...listFields.slice(1, 3).filter(f => f.type !== 'image' && f.type !== 'bool').map(f => f.type === 'select' ? r[f.name + '__label'] : (f.type === 'date' && r[f.name] ? new Date(r[f.name] + 'T00:00:00').toLocaleDateString('sk-SK') : r[f.name]))].filter(x => x !== null && x !== undefined && x !== '').join(' · '),
+      warn: entity === 'events' ? 'S udalosťami sa zmažú aj všetky ich pokusy a časy. Zmazanie sa nedá vrátiť späť.' : '',
+      remove: (ids) => FS.api('entity_delete_bulk', { entity, ids }),
+    }).sel;
     FS.columnFilters(dt, columns.map((c, i) => {
       const f = listFields[i];
       if (!f) return c.data === '_owner' ? { type: 'text' } : null;
