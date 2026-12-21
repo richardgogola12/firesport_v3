@@ -67,6 +67,10 @@
     zeroRecords: 'Nič sa nenašlo', paginate: { first: '«', last: '»', next: '›', previous: '‹' }
   };
 
+  // Rozbaľovacie menu v tabuľke s vodorovným posunom by sa orezalo – Popper preto
+  // umiestňuje menu "fixed" (vykreslí sa nad tabuľkou, nie vnútri posúvanej oblasti).
+  if (window.bootstrap && bootstrap.Dropdown) bootstrap.Dropdown.Default.popperConfig = (c) => Object.assign({}, c, { strategy: 'fixed' });
+
   FS.select2 = function ($el, opts = {}) {
     return $el.select2(Object.assign({ theme: 'bootstrap-5', width: '100%', language: { noResults: () => 'Nič sa nenašlo' } }, opts));
   };
