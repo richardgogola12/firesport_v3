@@ -27,6 +27,10 @@ page_header('Prihlásenie', '', ['bare' => true]);
             <input class="form-control" type="password" id="password" name="password" placeholder="heslo" autocomplete="current-password" required>
             <label for="password">Heslo</label>
           </div>
+          <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" id="remember" name="remember">
+            <label class="form-check-label" for="remember">Zapamätať si ma na tomto zariadení <span class="text-muted small">(30 dní)</span></label>
+          </div>
           <button class="btn btn-fs btn-lg w-100" type="submit"><i class="bi bi-box-arrow-in-right"></i> Prihlásiť</button>
         </form>
         <div id="waBox" class="d-none">
@@ -46,6 +50,9 @@ $nextJs = json_encode($next);
 page_footer([], <<<JS
 const NEXT = $nextJs;
 const go = () => location.href = NEXT || 'index.php';
+// voľba „Zapamätať si ma“ sa pamätá v prehliadači (predvolene zapnutá)
+$('#remember').prop('checked', localStorage.getItem('fs3_remember') !== '0').on('change', function () { localStorage.setItem('fs3_remember', this.checked ? '1' : '0'); });
+const remember = () => $('#remember').is(':checked');
 // uložené účty – klik predvyplní meno, heslo alebo odtlačok sa zadáva vždy
 const saved = FS.accounts.list();
 if (saved.length) {
@@ -60,16 +67,20 @@ if (saved.length) {
 if (FS.webauthnSupported() && window.isSecureContext) {
   $('#waBox').removeClass('d-none');
   $('#btnFinger').on('click', async () => {
-    try { const r = await FS.webauthnLogin($('#username').val()); FS.accounts.save(r.user); go(); }
+    try { const r = await FS.webauthnLogin($('#username').val(), remember()); FS.accounts.save(r.user); go(); }
     catch (e) { if (e.name !== 'NotAllowedError') FS.err(e); else FS.toast('Prihlásenie zrušené', 'secondary'); }
   });
 }
 $('#loginForm').on('submit', async (e) => {
   e.preventDefault();
-  const data = { username: $('#username').val(), password: $('#password').val() };
+  const data = { username: $('#username').val(), password: $('#password').val(), remember: remember() };
   try {
     const r = await FS.api('login', data);
     FS.accounts.save(r.user);
+    // ponúkni uloženie hesla do správcu hesiel prehliadača (Chrome/Edge/Android); ostatné prehliadače to zistia z formulára
+    if (window.PasswordCredential) {
+      try { await navigator.credentials.store(new PasswordCredential({ id: data.username, password: data.password, name: r.user.name || data.username })); } catch (e) { }
+    }
     go();
   } catch (err) { FS.err(err); }
 });

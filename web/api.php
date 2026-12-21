@@ -212,6 +212,9 @@ try {
                 q('UPDATE ' . t('users') . ' SET password_hash=? WHERE id=?', [password_hash(inp_str('password'), PASSWORD_DEFAULT), $u['id']]);
             }
             login_user((int)$u['id']);
+            $rem = inp('remember');
+            if ($rem === null) $rem = remember_parse() !== null; // prepnutie účtu: zariadenie ostane zapamätané, ak bolo
+            if ($rem) remember_issue((int)$u['id']); else remember_forget();
             $out = ['ok' => true, 'csrf' => csrf_token(), 'user' => ['id' => (int)$u['id'], 'name' => $u['name'], 'username' => $u['username'], 'role' => $u['role']]];
             json_out($out);
 
@@ -233,6 +236,7 @@ try {
             rate_hit('register', $un);
             q('INSERT INTO ' . t('users') . " (username, password_hash, name, email, role, active) VALUES (?,?,?,?,'user',1)", [$un, password_hash($pw, PASSWORD_DEFAULT), $name, $email]);
             login_user((int)db()->lastInsertId());
+            remember_forget();
             json_out(['ok' => true, 'csrf' => csrf_token()]);
 
         case 'logout':
@@ -254,6 +258,9 @@ try {
             $u = q('SELECT * FROM ' . t('users') . ' WHERE id=? AND active=1', [$uid])->fetch();
             if (!$u) json_err('Účet je neaktívny.', 403);
             login_user($uid);
+            $rem = inp('remember');
+            if ($rem === null) $rem = remember_parse() !== null;
+            if ($rem) remember_issue($uid); else remember_forget();
             json_out(['ok' => true, 'csrf' => csrf_token(), 'user' => ['id' => (int)$u['id'], 'name' => $u['name'], 'username' => $u['username'], 'role' => $u['role']]]);
 
         case 'wa_reg_options':
@@ -267,12 +274,16 @@ try {
 
         case 'my_credentials':
             $u = need_login();
+            $cur = remember_parse();
             json_out(['ok' => true,
-                'webauthn' => q('SELECT id, name, created_at, last_used FROM ' . t('webauthn_credentials') . ' WHERE user_id=? ORDER BY id', [$u['id']])->fetchAll()]);
+                'webauthn' => q('SELECT id, name, created_at, last_used FROM ' . t('webauthn_credentials') . ' WHERE user_id=? ORDER BY id', [$u['id']])->fetchAll(),
+                'remembered' => array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['user_agent'], 'created_at' => $r['created_at'], 'last_used' => $r['last_used'], 'current' => $cur && $cur[0] === $r['selector']],
+                    q('SELECT id, selector, user_agent, created_at, last_used FROM ' . t('remember_tokens') . ' WHERE user_id=? AND expires_at > NOW() ORDER BY id', [$u['id']])->fetchAll())]);
 
         case 'my_credential_delete':
             $u = need_login();
-            q('DELETE FROM ' . t('webauthn_credentials') . ' WHERE id=? AND user_id=?', [inp_int('id'), $u['id']]);
+            if (inp_str('kind') === 'remember') q('DELETE FROM ' . t('remember_tokens') . ' WHERE id=? AND user_id=?', [inp_int('id'), $u['id']]);
+            else q('DELETE FROM ' . t('webauthn_credentials') . ' WHERE id=? AND user_id=?', [inp_int('id'), $u['id']]);
             json_out(['ok' => true]);
 
         case 'change_password':
@@ -282,6 +293,9 @@ try {
             if (strlen(inp_str('new')) < 8) json_err('Nové heslo musí mať aspoň 8 znakov.');
             q('UPDATE ' . t('users') . ' SET password_hash=? WHERE id=?', [password_hash(inp_str('new'), PASSWORD_DEFAULT), $u['id']]);
             session_regenerate_id(true);
+            // nové heslo odhlási všetky ostatné zapamätané zariadenia (toto ostane)
+            $cur = remember_parse();
+            q('DELETE FROM ' . t('remember_tokens') . ' WHERE user_id=? AND selector<>?', [$u['id'], $cur ? $cur[0] : '']);
             audit('password', 'user', (int)$u['id'], null, null, null, 'Zmena hesla');
             json_out(['ok' => true]);
 

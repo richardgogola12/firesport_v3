@@ -2,7 +2,8 @@
 require __DIR__ . '/inc/init.php';
 $u = current_user();
 page_header('Udalosti', 'events');
-$timeline = !$u || ($_GET['view'] ?? '') === 'timeline';
+// domovská stránka je vždy timeline; správa udalostí (tabuľka) je pre prihlásených na ?view=manage
+$timeline = !$u || ($_GET['view'] ?? '') !== 'manage';
 if (!$timeline):
 ?>
 <div id="crud"></div>
@@ -10,7 +11,7 @@ if (!$timeline):
     page_footer([], <<<'JS'
 FS.crud('#crud', 'events', {
   title: 'Udalosti', icon: 'calendar-week',
-  heroExtra: '<a class="btn btn-light" href="index.php?view=timeline" title="Timeline podľa rokov a mesiacov"><i class="bi bi-calendar3-range"></i> <span class="d-none d-sm-inline">Timeline</span></a>',
+  heroExtra: '<a class="btn btn-light" href="index.php" title="Timeline podľa rokov a mesiacov"><i class="bi bi-calendar3-range"></i> <span class="d-none d-sm-inline">Timeline</span></a>',
   rowButtons: (r) =>
     (r._can_attempts ? `<a class="btn btn-sm btn-fs" href="event.php?id=${r.id}" title="Pokusy"><i class="bi bi-stopwatch"></i> <span class="d-none d-md-inline">Pokusy</span></a> `
                  : `<a class="btn btn-sm btn-outline-secondary" href="results.php?id=${r.id}" title="Výsledky"><i class="bi bi-eye"></i></a> `) +
@@ -44,14 +45,14 @@ else:
     $dayNames = ['ne', 'po', 'ut', 'st', 'št', 'pi', 'so'];
     $today = date('Y-m-d');
 ?>
-<?php page_hero('Udalosti a výsledky', 'Súťaže, výsledkové listiny a live tabuľky požiarneho útoku', 'fire', 'Hasičský šport', ($u ? '<a class="btn btn-outline-dark" href="index.php"><i class="bi bi-pencil-square"></i> Správa udalostí</a>' : '') . '<a class="btn btn-outline-dark" href="league.php"><i class="bi bi-trophy"></i> Liga</a>'); ?>
+<?php page_hero('Udalosti a výsledky', 'Súťaže, výsledkové listiny a live tabuľky požiarneho útoku', 'fire', 'Hasičský šport', ($u ? '<a class="btn btn-fs" href="index.php?view=manage"><i class="bi bi-pencil-square"></i> Správa udalostí</a>' : '') . '<a class="btn btn-outline-dark" href="league.php"><i class="bi bi-trophy"></i> Liga</a>'); ?>
 <div class="tl-wrap">
 <?php if ($years): ?>
 <div class="tl-yearbar mb-4" id="tlYears">
   <button type="button" class="tl-ynav" data-dir="-1" aria-label="Novšie roky"><i class="bi bi-chevron-left"></i></button>
   <nav class="tl-years" aria-label="Roky">
   <?php foreach ($years as $yy): $n = $yearCnt[$yy] ?? 0; ?>
-    <a class="tl-year <?= $yy === $y ? 'active' : '' ?>" href="?<?= $u ? 'view=timeline&amp;' : '' ?>y=<?= $yy ?>"<?= $yy === $y ? ' aria-current="page"' : '' ?>>
+    <a class="tl-year <?= $yy === $y ? 'active' : '' ?>" href="?y=<?= $yy ?>"<?= $yy === $y ? ' aria-current="page"' : '' ?>>
       <span class="ty-y"><?= $yy ?></span><span class="ty-n"><?= $n ?> <?= $n === 1 ? 'udalosť' : ($n > 1 && $n < 5 ? 'udalosti' : 'udalostí') ?></span>
     </a>
   <?php endforeach; ?>

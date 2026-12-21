@@ -31,6 +31,18 @@ Stiahne vetvu `main` z GitHubu, prepíše súbory (okrem `config.local.php` a `v
 - **Viac účtov na zariadení** (ako na sociálnych sieťach): menu používateľa → Pridať účet / Prepnúť účet. Zariadenie si pamätá iba zoznam účtov (bez hesiel), prepnutie vždy vyžaduje heslo alebo odtlačok prsta – platí pre všetkých vrátane admina.
 - Všetky tabuľky majú **Export** – kopírovať, CSV, Excel, PDF, tlač (exportujú sa vyfiltrované riadky).
 
+## Zapamätať si ma (v3.22)
+
+Pri prihlásení je políčko **Zapamätať si ma na tomto zariadení** (30 dní od posledného použitia):
+- Cookie `FS3SESSREM` = `selector:validator` (iba cesta aplikácie, HttpOnly, Secure na HTTPS, SameSite=Lax). V DB (`remember_tokens`, migrácia 10) je iba SHA-256 validátora.
+- Keď session vyprší, účet sa prihlási späť a API si samo obnoví CSRF token.
+- Token sa zruší pri odhlásení. Zmena hesla zruší tokeny ostatných zariadení. Zmena hesla adminom, zablokovanie alebo zmazanie účtu zruší všetky jeho tokeny.
+- Zoznam zapamätaných zariadení je v Profile.
+- Prepnutie na iný účet stále vyžaduje heslo alebo odtlačok.
+- Po prihlásení sa prehliadaču ponúkne uloženie hesla (`PasswordCredential` + `autocomplete`).
+
+Domovská stránka je vždy timeline. Prihlásený spravuje udalosti na `index.php?view=manage` (tlačidlo „Správa udalostí“). Na výsledkoch je pre toho, kto smie upravovať, tlačidlo „Upraviť pokusy“. Prihlásený bez oprávnenia vidí hlášku.
+
 ## Zabezpečenie
 - Všetky SQL dotazy cez PDO prepared statements, názvy stĺpcov iba z pevných zoznamov.
 - CSRF token pre všetky zmeny, session cookie `HttpOnly` + `SameSite=Lax` + `Secure` na HTTPS.

@@ -74,13 +74,17 @@ function res_table(array $rows, array $tts, bool $hasLeague, bool $nonComp = fal
 <?php
 $kick = h(date('j. n. Y', strtotime($ev['event_date']))) . ' · ' . h($ev['event_type_name']) . ($ev['place'] ? ' · <i class="bi bi-geo-alt"></i> ' . h($ev['place']) : '');
 $sub = h($ev['name1']) . ($ev['name2'] ? ' <span class="opacity-75">· ' . h($ev['name2']) . '</span>' : '') . ($hasLeague ? '<br><span class="ph-badge"><i class="bi bi-trophy-fill text-warning"></i> ' . h($ev['league_name'] . ' ' . $ev['season_year']) . '</span>' : '');
-$act = (can_edit_event($id) ? '<a class="btn btn-outline-dark" href="event.php?id=' . $id . '"><i class="bi bi-stopwatch"></i> Pokusy</a>' : '')
+$canEditRes = can_edit_event($id);
+$act = ($canEditRes ? '<a class="btn btn-fs" href="event.php?id=' . $id . '"><i class="bi bi-pencil-square"></i> Upraviť pokusy</a>' : '')
     . '<button class="btn btn-fs" id="btnShare"><i class="bi bi-qr-code"></i> <span class="d-none d-sm-inline">Zdieľať / QR</span></button>'
     . '<button class="btn btn-outline-dark" id="btnPdf"><i class="bi bi-file-earmark-pdf"></i> <span class="d-none d-sm-inline">PDF</span></button>'
     . '<button class="btn btn-outline-dark" data-print><i class="bi bi-printer"></i> <span class="d-none d-sm-inline">Tlačiť</span></button>'
     . '<div class="form-check form-switch align-self-center ms-1"><input class="form-check-input" type="checkbox" id="autoRef"><label class="form-check-label small" for="autoRef">Auto obnova</label></div>';
 page_hero('Výsledková listina', $sub, 'list-ol', $kick, '<div class="no-print d-flex gap-2 flex-wrap align-items-center">' . $act . '</div>');
-?>
+if (current_user() && !$canEditRes): ?>
+<div class="alert alert-light border d-flex align-items-center gap-2 no-print small"><i class="bi bi-lock text-muted fs-5"></i>
+  <div>Pokusy tejto udalosti nemôžeš upravovať. Upravovať ich môže iba autor udalosti, administrátor alebo zapisovateľ, ktorého autor pridal.</div></div>
+<?php endif; ?>
 
 <div id="resLive">
 <?php

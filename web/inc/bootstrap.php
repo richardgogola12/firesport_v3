@@ -157,6 +157,7 @@ function current_user(): ?array
     static $user = false;
     if ($user !== false) return $user;
     $id = sess('uid');
+    if (!$id) $id = remember_restore();
     if (!$id) return $user = null;
     try {
         $user = q('SELECT id, username, name, role, active FROM ' . t('users') . ' WHERE id=?', [$id])->fetch() ?: null;
@@ -358,8 +359,66 @@ function login_user(int $userId): void
     q('UPDATE ' . t('users') . ' SET last_login=NOW() WHERE id=?', [$userId]);
 }
 
+/* ---------- „Zapamätať si ma“ ----------
+ * Cookie FS3REM = selector:validator (iba pre cestu aplikácie, HttpOnly, Secure na HTTPS, SameSite=Lax).
+ * V DB je selector a SHA-256 validátora, takže ani únik DB nedá platnú cookie. Platnosť 30 dní od posledného použitia.
+ * Token patrí len jednému účtu – prepnutie na iný účet stále vyžaduje heslo alebo odtlačok. */
+const REMEMBER_DAYS = 30;
+function remember_cookie_name(): string { return cfg('session_name', 'FS3SESS') . 'REM'; }
+function remember_set_cookie(string $value, int $expires): void
+{
+    setcookie(remember_cookie_name(), $value, ['expires' => $expires, 'path' => base_path(), 'secure' => is_https(), 'httponly' => true, 'samesite' => 'Lax']);
+    if ($expires < time()) unset($_COOKIE[remember_cookie_name()]); else $_COOKIE[remember_cookie_name()] = $value;
+}
+function remember_parse(): ?array
+{
+    $c = $_COOKIE[remember_cookie_name()] ?? '';
+    return is_string($c) && preg_match('/^([a-f0-9]{24}):([a-f0-9]{64})$/', $c, $m) ? [$m[1], $m[2]] : null;
+}
+/** Vydá nový token pre účet (starý token tohto zariadenia zruší) */
+function remember_issue(int $userId): void
+{
+    remember_forget();
+    $sel = bin2hex(random_bytes(12)); $val = bin2hex(random_bytes(32));
+    $exp = time() + REMEMBER_DAYS * 86400;
+    q('INSERT INTO ' . t('remember_tokens') . ' (user_id, selector, validator_hash, user_agent, expires_at) VALUES (?,?,?,?,?)',
+        [$userId, $sel, hash('sha256', $val), mb_substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 190), date('Y-m-d H:i:s', $exp)]);
+    remember_set_cookie($sel . ':' . $val, $exp);
+    if (mt_rand(1, 20) === 1) q('DELETE FROM ' . t('remember_tokens') . ' WHERE expires_at < NOW()');
+}
+/** Zruší token tohto zariadenia (odhlásenie, prihlásenie bez zapamätania, iný účet) */
+function remember_forget(): void
+{
+    $p = remember_parse();
+    if ($p) { try { q('DELETE FROM ' . t('remember_tokens') . ' WHERE selector=?', [$p[0]]); } catch (Throwable $e) { } }
+    if (isset($_COOKIE[remember_cookie_name()])) remember_set_cookie('', time() - 3600);
+}
+/** Ak session vypršala a zariadenie má platný token, prihlási účet späť. Vráti id používateľa alebo null. */
+function remember_restore(): ?int
+{
+    static $done = false;
+    if ($done) return null;
+    $done = true;
+    $p = remember_parse();
+    if (!$p) { if (isset($_COOKIE[remember_cookie_name()])) remember_set_cookie('', time() - 3600); return null; }
+    try {
+        $r = q('SELECT rt.id, rt.user_id, rt.validator_hash, rt.expires_at, u.active FROM ' . t('remember_tokens') . ' rt JOIN ' . t('users') . ' u ON u.id=rt.user_id WHERE rt.selector=?', [$p[0]])->fetch();
+    } catch (Throwable $e) { return null; } // tabuľka ešte neexistuje (pred migráciou)
+    if (!$r || !hash_equals($r['validator_hash'], hash('sha256', $p[1])) || strtotime($r['expires_at']) < time() || !$r['active']) {
+        if ($r) q('DELETE FROM ' . t('remember_tokens') . ' WHERE id=?', [$r['id']]);
+        remember_set_cookie('', time() - 3600);
+        return null;
+    }
+    $exp = time() + REMEMBER_DAYS * 86400; // posuvná platnosť
+    q('UPDATE ' . t('remember_tokens') . ' SET last_used=NOW(), expires_at=? WHERE id=?', [date('Y-m-d H:i:s', $exp), $r['id']]);
+    remember_set_cookie($p[0] . ':' . $p[1], $exp);
+    login_user((int)$r['user_id']);
+    return (int)$r['user_id'];
+}
+
 function logout_user(): void
 {
+    remember_forget();
     if (session_status() !== PHP_SESSION_ACTIVE) return;
     $_SESSION['fs3'] = [];
     session_regenerate_id(true);

@@ -238,6 +238,21 @@ function schema_migrations(): array
                 KEY k_user (user_id)
             ) $E",
         ],
+        10 => [
+            // „Zapamätať si ma“ – v DB je iba SHA-256 hash tajnej časti tokenu
+            "CREATE TABLE IF NOT EXISTS " . t('remember_tokens') . " (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                selector CHAR(24) NOT NULL,
+                validator_hash CHAR(64) NOT NULL,
+                user_agent VARCHAR(190) NOT NULL DEFAULT '',
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                last_used DATETIME NULL,
+                expires_at DATETIME NOT NULL,
+                UNIQUE KEY u_sel (selector),
+                KEY k_user (user_id)
+            ) $E",
+        ],
     ];
 }
 

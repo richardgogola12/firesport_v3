@@ -29,7 +29,18 @@
       opt.headers['Content-Type'] = 'application/json';
       opt.body = JSON.stringify(data);
     }
-    const r = await fetch(url, opt);
+    let r = await fetch(url, opt);
+    if (r.status === 419 && action !== 'me' && !data.__retry) {
+      // session vypršala a obnovila sa cez „Zapamätať si ma“ → nový CSRF token a ešte jeden pokus
+      try {
+        const me = await (await fetch('api.php?action=me', { credentials: 'same-origin' })).json();
+        if (me.csrf) {
+          let m = document.querySelector('meta[name="csrf-token"]'); if (m) m.content = me.csrf;
+          opt.headers['X-CSRF-Token'] = me.csrf;
+          r = await fetch(url, opt);
+        }
+      } catch (e) { }
+    }
     let j;
     try { j = await r.json(); } catch (e) { throw new Error('Neplatná odpoveď servera (' + r.status + ')'); }
     if (!r.ok || j.ok === false) {
@@ -1214,12 +1225,13 @@
     });
   };
 
-  FS.webauthnLogin = async function (username) {
+  FS.webauthnLogin = async function (username, remember) {
     const { options } = await FS.api('wa_login_options', { username: username || '' });
     options.challenge = b64uToBuf(options.challenge);
     options.allowCredentials = (options.allowCredentials || []).map(c => ({ ...c, id: b64uToBuf(c.id) }));
     const a = await navigator.credentials.get({ publicKey: options });
     return FS.api('wa_login_verify', {
+      ...(remember === undefined ? {} : { remember: !!remember }),
       credential: {
         id: a.id,
         clientDataJSON: bufToB64u(a.response.clientDataJSON),

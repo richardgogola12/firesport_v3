@@ -374,6 +374,10 @@ function entity_save(array $e, ?int $id, array $input, bool $partial = false): i
     if ($id) {
         $sets = implode(',', array_map(fn($k) => "`$k`=?", array_keys($data)));
         q('UPDATE ' . t($e['name']) . " SET $sets WHERE id=?", array_merge(array_values($data), [$id]));
+        // admin zmenil heslo alebo zablokoval účet → zapamätané zariadenia toho účtu sa odhlásia
+        if ($e['name'] === 'users' && (isset($data['password_hash']) || (array_key_exists('active', $data) && !$data['active']))) {
+            try { q('DELETE FROM ' . t('remember_tokens') . ' WHERE user_id=?', [$id]); } catch (Throwable $ex) { }
+        }
         return $id;
     }
     $cols = implode(',', array_map(fn($k) => "`$k`", array_keys($data)));
@@ -390,7 +394,10 @@ function entity_delete(array $e, int $id): void
         throw new RuntimeException('Nemôžeš zmazať sám seba.');
     }
     if (isset($e['before_delete'])) $e['before_delete']($id);
-    if ($e['name'] === 'users') q('DELETE FROM ' . t('user_ui_state') . ' WHERE user_id=?', [$id]);
+    if ($e['name'] === 'users') {
+        q('DELETE FROM ' . t('user_ui_state') . ' WHERE user_id=?', [$id]);
+        try { q('DELETE FROM ' . t('remember_tokens') . ' WHERE user_id=?', [$id]); } catch (Throwable $ex) { }
+    }
     if ($e['name'] === 'users' || $e['name'] === 'teams') {
         try { q('DELETE FROM ' . t('team_members') . ' WHERE ' . ($e['name'] === 'users' ? 'user_id' : 'team_id') . '=?', [$id]); } catch (Throwable $ex) { }
     }

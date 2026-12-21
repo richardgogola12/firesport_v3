@@ -27,6 +27,11 @@ page_hero($me['name'] ?: $me['username'], '@' . h($me['username']) . ' · ' . ($
         <button class="btn btn-fs">Zmeniť heslo</button>
       </form>
     </div></div>
+    <div class="card shadow-sm mt-3"><div class="card-body">
+      <h5><i class="bi bi-pc-display"></i> Zapamätané zariadenia</h5>
+      <p class="text-muted small mb-2">Zariadenia, kde si pri prihlásení zaškrtol „Zapamätať si ma“. Odstránením sa tam účet odhlási. Zmena hesla odhlási všetky ostatné.</p>
+      <ul class="list-group" id="remList"></ul>
+    </div></div>
   </div>
 </div>
 <?php
@@ -34,10 +39,13 @@ page_footer([], <<<'JS'
 async function loadCreds() {
   const r = await FS.api('my_credentials', {}, 'GET');
   const fmt = d => d ? new Date(d.replace(' ', 'T')).toLocaleString('sk-SK') : 'nikdy';
-  const li = (x, kind) => `<li class="list-group-item d-flex align-items-center gap-2"><i class="bi bi-${kind === 'device' ? 'phone' : 'fingerprint'}"></i>
+  const li = (x, kind) => `<li class="list-group-item d-flex align-items-center gap-2"><i class="bi bi-${kind === 'remember' ? 'pc-display' : kind === 'device' ? 'phone' : 'fingerprint'}"></i>
     <div class="me-auto"><div>${FS.esc(x.name || 'bez názvu')}</div><div class="small text-muted">pridané ${fmt(x.created_at)} · použité ${fmt(x.last_used)}</div></div>
     <button class="btn btn-sm btn-outline-danger" data-del="${x.id}" data-kind="${kind}"><i class="bi bi-trash"></i></button></li>`;
   $('#waList').html(r.webauthn.map(x => li(x, 'wa')).join('') || '<li class="list-group-item text-muted small">Žiadny odtlačok.</li>');
+  const ua = s => { s = s || ''; const b = /Edg\//.test(s) ? 'Edge' : /OPR\//.test(s) ? 'Opera' : /Firefox\//.test(s) ? 'Firefox' : /Chrome\//.test(s) ? 'Chrome' : /Safari\//.test(s) ? 'Safari' : 'Prehliadač';
+    const o = /Android/.test(s) ? 'Android' : /iPhone|iPad/.test(s) ? 'iPhone/iPad' : /Windows/.test(s) ? 'Windows' : /Mac OS/.test(s) ? 'Mac' : /Linux/.test(s) ? 'Linux' : ''; return b + (o ? ' · ' + o : ''); };
+  $('#remList').html((r.remembered || []).map(x => li({ ...x, name: ua(x.name) + (x.current ? ' (toto zariadenie)' : '') }, 'remember')).join('') || '<li class="list-group-item text-muted small">Žiadne zapamätané zariadenie.</li>');
 }
 if (!(FS.webauthnSupported() && window.isSecureContext)) {
   $('#waReg').addClass('d-none');
@@ -49,7 +57,7 @@ $('#btnWaReg').on('click', async () => {
 });
 $(document).on('click', '[data-del]', async function () {
   if (!await FS.confirm('Odstrániť?')) return;
-  try { await FS.api('my_credential_delete', { id: this.dataset.del, kind: this.dataset.kind === 'device' ? 'device' : 'wa' }); loadCreds(); } catch (e) { FS.err(e); }
+  try { await FS.api('my_credential_delete', { id: this.dataset.del, kind: ['device', 'remember'].includes(this.dataset.kind) ? this.dataset.kind : 'wa' }); loadCreds(); } catch (e) { FS.err(e); }
 });
 $('#pwForm').on('submit', async function (e) {
   e.preventDefault();
