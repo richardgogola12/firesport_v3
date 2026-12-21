@@ -317,6 +317,9 @@ function next_attempts(array $attempts, ?int $baseId, int $count = 3): array
         if ($a['is_pending'] && (int)$a['id'] !== $baseId) $out[] = $a;
         if (count($out) >= $count) break;
     }
+    // nikto nečaká (všetky pokusy už majú výsledok – napr. opravný beh alebo prehrávanie listiny):
+    // nasledujú družstvá za základňou podľa štartového poradia (bez návratu na začiatok)
+    if (!$out && $idx !== null) $out = array_slice(array_values($attempts), $idx + 1, $count);
     return $out;
 }
 
