@@ -81,10 +81,28 @@ window.FSEvent = (function () {
       <div class="modal-header"><h5 class="modal-title"><i class="bi bi-people text-fs me-2"></i>Zapisovatelia udalosti</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body">
         <p class="small text-muted">Zapisovateľ môže v tejto udalosti zapisovať časy, upravovať pokusy, poradie a základňu. Udalosť samotnú (názov, dátum, zmazanie) a zapisovateľov spravuješ iba ty.</p>
-        <form class="d-flex gap-2 mb-3" id="edAdd"><input class="form-control" name="username" placeholder="Prihlasovacie meno používateľa" autocomplete="off" autocapitalize="none" required><button class="btn btn-fs text-nowrap" type="submit"><i class="bi bi-person-plus"></i> Pridať</button></form>
+        <form class="d-flex gap-2 mb-3 align-items-start" id="edAdd"><div class="flex-grow-1 min-w-0"><select class="form-select" name="user_id"></select></div><button class="btn btn-fs text-nowrap" type="submit"><i class="bi bi-person-plus"></i> Pridať</button></form>
         <div id="edList"></div>
       </div></div></div></div>`).appendTo(document.body);
+    const $sel = $m.find('[name=user_id]');
+    const fmtUser = (o) => {
+      if (!o.id || !o.u) return o.text;
+      return $(`<span class="d-flex align-items-center gap-2">${FS.accountAvatar(o.u)}<span class="lh-sm"><b class="d-block"></b><small class="text-muted"></small></span></span>`)
+        .find('b').text(o.u.name || o.u.username).end().find('small').text('@' + o.u.username).end();
+    };
+    const loadCandidates = async () => {
+      const c = await FS.api('event_editor_candidates', { event_id: EV.id }, 'GET');
+      if ($sel.data('select2')) $sel.select2('destroy');
+      $sel.empty().append('<option value=""></option>');
+      c.data.forEach(u => $sel.append(new Option((u.name || u.username) + ' @' + u.username, u.id)));
+      FS.select2($sel, {
+        dropdownParent: $m, placeholder: c.data.length ? 'Vyber alebo vyhľadaj používateľa…' : 'Žiadni ďalší používatelia',
+        data: [], templateResult: (o) => fmtUser(Object.assign(o, { u: c.data.find(x => String(x.id) === String(o.id)) })),
+        templateSelection: (o) => fmtUser(Object.assign(o, { u: c.data.find(x => String(x.id) === String(o.id)) })),
+      });
+    };
     const load = async () => {
+      loadCandidates().catch(FS.err);
       const r = await FS.api('event_editors', { event_id: EV.id }, 'GET');
       const $l = $m.find('#edList').empty();
       if (!r.data.length) $l.html('<div class="text-muted small text-center py-3">Zatiaľ žiadni zapisovatelia</div>');
@@ -97,8 +115,8 @@ window.FSEvent = (function () {
     };
     $m.find('#edAdd').on('submit', async (e) => {
       e.preventDefault();
-      const $i = $m.find('[name=username]');
-      try { await FS.api('event_editor_add', { event_id: EV.id, username: $i.val().trim() }); $i.val(''); FS.toast('Zapisovateľ pridaný'); load(); } catch (er) { FS.err(er); }
+      if (!$sel.val()) { $sel.select2('open'); return; }
+      try { await FS.api('event_editor_add', { event_id: EV.id, user_id: $sel.val() }); FS.toast('Zapisovateľ pridaný'); load(); } catch (er) { FS.err(er); }
     });
     try { await load(); } catch (e) { FS.err(e); return; }
     const m = new bootstrap.Modal($m[0]); $m.on('hidden.bs.modal', () => { m.dispose(); $m.remove(); }); m.show();
@@ -226,9 +244,9 @@ window.FSEvent = (function () {
       $('#baseTimes input').each(function () { data['time_' + this.dataset.tt] = this.value; });
       try {
         await FS.api('attempt_save', { id: baseId, event_id: EV.id, data });
+        // družstvo ostáva na základni – ďalšie sa posunie až tlačidlom „Ďalší na základňu“
         FS.toast('Čas zapísaný');
-        $('#baseTimes input').val(''); $('#baseFlag').val('');
-        await FS.api('base_next', { event_id: EV.id });
+        if (document.activeElement) document.activeElement.blur();
         dt.ajax.reload(null, false);
       } catch (err) { FS.err(err); }
     });

@@ -475,6 +475,15 @@ try {
             need_event_owner($eid);
             json_out(['ok' => true, 'is_owner' => is_event_owner($eid), 'data' => q('SELECT u.id, u.username, u.name, ee.created_at FROM ' . t('event_editors') . ' ee JOIN ' . t('users') . ' u ON u.id=ee.user_id WHERE ee.event_id=? ORDER BY u.name, u.username', [$eid])->fetchAll()]);
 
+        case 'event_editor_candidates':
+            need_login();
+            $eid = (int)inp('event_id');
+            if (!is_event_owner($eid)) json_err('Zapisovateľov môže spravovať iba autor udalosti.', 403);
+            $owner = (int)q('SELECT created_by FROM ' . t('events') . ' WHERE id=?', [$eid])->fetchColumn();
+            json_out(['ok' => true, 'data' => q('SELECT u.id, u.username, u.name FROM ' . t('users') . ' u
+                WHERE u.active=1 AND u.id<>? AND u.id NOT IN (SELECT user_id FROM ' . t('event_editors') . ' WHERE event_id=?)
+                ORDER BY COALESCE(NULLIF(u.name, ""), u.username)', [$owner, $eid])->fetchAll()]);
+
         case 'event_editor_add':
         case 'event_editor_remove':
             $u = need_login();
@@ -486,9 +495,11 @@ try {
                 audit('editor_remove', 'event', $eid, $eid, null, null, 'Odobratý zapisovateľ #' . $uid);
                 json_out(['ok' => true]);
             }
-            $un = trim((string)inp('username'));
-            $target = q('SELECT id, username, name FROM ' . t('users') . ' WHERE username=? AND active=1', [$un])->fetch();
-            if (!$target) json_err('Používateľ s týmto prihlasovacím menom neexistuje.');
+            $tid = (int)inp('user_id');
+            $target = $tid
+                ? q('SELECT id, username, name FROM ' . t('users') . ' WHERE id=? AND active=1', [$tid])->fetch()
+                : q('SELECT id, username, name FROM ' . t('users') . ' WHERE username=? AND active=1', [trim((string)inp('username'))])->fetch();
+            if (!$target) json_err('Vyber používateľa zo zoznamu.');
             $owner = (int)q('SELECT created_by FROM ' . t('events') . ' WHERE id=?', [$eid])->fetchColumn();
             if ((int)$target['id'] === $owner) json_err('Autor udalosti už má všetky práva.');
             q('INSERT IGNORE INTO ' . t('event_editors') . ' (event_id, user_id, added_by) VALUES (?,?,?)', [$eid, $target['id'], $u['id']]);
