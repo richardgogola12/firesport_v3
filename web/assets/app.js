@@ -67,6 +67,122 @@
     zeroRecords: 'Nič sa nenašlo', paginate: { first: '«', last: '»', next: '›', previous: '‹' }
   };
 
+  /* ---------- Pamätanie nastavení tabuliek (DataTables state) ----------
+   * Hľadanie, filtre v stĺpcoch, zoradenie, počet riadkov, strana a šírky stĺpcov.
+   * Prihlásený: uloží sa k účtu na serveri (aj kópia v prehliadači), neprihlásený: iba v prehliadači.
+   */
+  FS.dtKey = (settings) => {
+    const qs = new URLSearchParams(location.search);
+    const page = (location.pathname.split('/').pop() || 'index.php').replace(/\.php$/, '');
+    const extra = ['e', 'id'].filter(k => qs.get(k)).map(k => k + '=' + qs.get(k).replace(/[^\w-]/g, '')).join('&');
+    return (page + (extra ? '?' + extra : '') + '#' + (settings.sTableId || 't')).slice(0, 120);
+  };
+  const dtLocal = (k) => { try { return JSON.parse(localStorage.getItem('fs3_dt_' + FS.uid() + '_' + k) || 'null'); } catch (e) { return null; } };
+  const dtSaveTimers = {};
+  const dtServerSave = (k, data) => fetch('api.php?action=ui_state_save', {
+    method: 'POST', credentials: 'same-origin', keepalive: true,
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': FS.csrf() }, body: JSON.stringify({ key: k, state: data }),
+  }).catch(() => {});
+  const dtPending = {};
+  window.addEventListener('pagehide', () => Object.keys(dtPending).forEach(k => { clearTimeout(dtSaveTimers[k]); dtServerSave(k, dtPending[k]); delete dtPending[k]; }));
+  FS.dtStateReset = function (api) {
+    const s = api.settings()[0], k = FS.dtKey(s);
+    localStorage.removeItem('fs3_dt_' + FS.uid() + '_' + k);
+    delete dtPending[k]; clearTimeout(dtSaveTimers[k]);
+    s._fsNoSave = true;
+    const done = () => location.reload();
+    if (FS.csrf()) dtServerSave(k, null).then(done); else done();
+  };
+  if (window.DataTable) {
+    Object.assign(DataTable.defaults, {
+      stateSave: true, stateDuration: 0,
+      stateSaveCallback: function (settings, data) {
+        if (settings._fsNoSave) return;
+        const k = FS.dtKey(settings);
+        try { localStorage.setItem('fs3_dt_' + FS.uid() + '_' + k, JSON.stringify(data)); } catch (e) { /* plné úložisko */ }
+        if (!FS.csrf()) return;
+        dtPending[k] = data;
+        clearTimeout(dtSaveTimers[k]);
+        dtSaveTimers[k] = setTimeout(() => { dtServerSave(k, dtPending[k]); delete dtPending[k]; }, 1200);
+      },
+      stateLoadCallback: function (settings, callback) {
+        const k = FS.dtKey(settings), local = dtLocal(k);
+        if (!FS.csrf()) return local;
+        FS.api('ui_state_get', { key: k }, 'GET').then(r => callback(r.state || local)).catch(() => callback(local));
+      },
+    });
+
+    // šírky stĺpcov sú súčasťou uloženého stavu
+    // (udalosti stateSaveParams/stateLoadParams nebublajú – preto ako predvolené voľby)
+    DataTable.defaults.stateSaveParams = function (settings, data) { data.fsW = settings._fsW || {}; };
+    DataTable.defaults.stateLoadParams = function (settings, data) { settings._fsW = Object.assign({}, data.fsW || {}); };
+
+    /* ---------- Zmena šírky stĺpcov ťahaním (myš aj dotyk) ---------- */
+    const applyWidths = (api) => {
+      const s = api.settings()[0];
+      const wid = (s.sTableId || 't') + '_wrapper';
+      let st = document.getElementById('fsw-' + wid);
+      if (!st) { st = document.createElement('style'); st.id = 'fsw-' + wid; document.head.appendChild(st); }
+      const W = s._fsW || {};
+      st.textContent = Object.keys(W).map(i => {
+        const vi = api.column(+i).index('visible');
+        if (vi === null || vi === undefined) return '';
+        const sel = `#${CSS.escape(wid)} table > * > tr > :nth-child(${vi + 1})`;
+        return `${sel}{width:${W[i]}px!important;min-width:${W[i]}px!important;max-width:${W[i]}px!important;white-space:normal!important;overflow-wrap:anywhere}`;
+      }).join('\n');
+    };
+    let fsResizing = false;
+    document.addEventListener('click', (e) => { if (fsResizing) { e.stopPropagation(); e.preventDefault(); fsResizing = false; } }, true);
+    $(document).on('init.dt', (e, settings) => {
+      if (e.namespace !== 'dt') return;
+      const api = new DataTable.Api(settings);
+      settings._fsW = settings._fsW || {};
+      applyWidths(api);
+      api.columns().every(function (i) {
+        const th = this.header();
+        if (!th || th.querySelector('.dt-rsz')) return;
+        th.classList.add('dt-rsz-th');
+        const h = document.createElement('span');
+        h.className = 'dt-rsz'; h.title = 'Ťahaním zmeníš šírku, dvojklikom vrátiš pôvodnú';
+        th.appendChild(h);
+        let x0 = 0, w0 = 0, raf = 0, moved = false;
+        const move = (ev) => {
+          const w = Math.max(36, Math.round(w0 + ev.clientX - x0));
+          if (Math.abs(ev.clientX - x0) > 2) moved = true;
+          settings._fsW[i] = w;
+          cancelAnimationFrame(raf);
+          raf = requestAnimationFrame(() => { applyWidths(api); api.columns.adjust(); });
+        };
+        const up = () => {
+          h.releasePointerCapture && h.releasePointerCapture(h._pid);
+          h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
+          document.body.classList.remove('dt-resizing');
+          if (moved) { fsResizing = true; setTimeout(() => { fsResizing = false; }, 300); api.state.save(); }
+        };
+        h.addEventListener('pointerdown', (ev) => {
+          ev.preventDefault(); ev.stopPropagation();
+          x0 = ev.clientX; w0 = th.getBoundingClientRect().width; moved = false;
+          h._pid = ev.pointerId; h.setPointerCapture && h.setPointerCapture(ev.pointerId);
+          document.body.classList.add('dt-resizing');
+          h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+        });
+        h.addEventListener('click', (ev) => ev.stopPropagation());
+        h.addEventListener('dblclick', (ev) => {
+          ev.stopPropagation(); delete settings._fsW[i];
+          applyWidths(api); api.columns.adjust(); api.state.save();
+        });
+      });
+      // tlačidlo „pôvodné nastavenie tabuľky“
+      const $search = $(api.table().container()).find('.dt-search').first();
+      if ($search.length && !$search.find('.dt-reset').length) {
+        $('<button type="button" class="btn btn-sm btn-light ms-2 dt-reset" title="Pôvodné nastavenie tabuľky (zruší uložené filtre, zoradenie a šírky)"><i class="bi bi-arrow-counterclockwise"></i></button>')
+          .on('click', async () => { if (await FS.confirm('Vrátiť túto tabuľku do pôvodného stavu? Zrušia sa uložené filtre, zoradenie a šírky stĺpcov.')) FS.dtStateReset(api); })
+          .appendTo($search);
+      }
+      setTimeout(() => api.columns.adjust(), 0);
+    });
+  }
+
   // Rozbaľovacie menu v tabuľke s vodorovným posunom by sa orezalo – Popper preto
   // umiestňuje menu "fixed" (vykreslí sa nad tabuľkou, nie vnútri posúvanej oblasti).
   if (window.bootstrap && bootstrap.Dropdown) bootstrap.Dropdown.Default.popperConfig = (c) => Object.assign({}, c, { strategy: 'fixed' });
@@ -149,12 +265,25 @@
       $tr.append($th);
     });
     $thead.append($tr);
+    // obnov hodnoty filtrov z uloženého stavu tabuľky
+    const unRe = (v) => v.replace(/^\^/, '').replace(/\$$/, '').replace(/\\(.)/g, '$1');
+    const fill = () => dt.columns().every(function (i) {
+      const sp = specs[i]; if (!sp) return;
+      const v = this.search() || '';
+      const $el = $tr.children().eq(i).find('input,select');
+      $el.val(sp.type === 'select' || sp.type === 'bool' ? unRe(v) : v);
+      const st = dt.state.loaded();
+      if (st && st.fsFlt === false) { $tr.addClass('d-none'); $btn.removeClass('active'); }
+    });
+    dt.on('stateSaveParams', (e, s, data) => { data.fsFlt = !$tr.hasClass('d-none'); });
     const sync = () => dt.columns().every(function (i) { $tr.children().eq(i).toggle(this.visible() && !$(this.header()).is(':hidden')); });
     dt.on('responsive-resize column-visibility', () => setTimeout(sync, 0));
     setTimeout(sync, 0);
     const $btn = $('<button type="button" class="btn btn-sm btn-light ms-2" title="Filtre stĺpcov"><i class="bi bi-funnel"></i></button>');
     $btn.on('click', () => { $tr.toggleClass('d-none'); $btn.toggleClass('active'); });
+    $btn.on('click', () => dt.state.save());
     $(dt.table().container()).find('.dt-search').append($btn);
+    fill(); dt.on('init', fill);
     return $tr;
   };
 
@@ -542,7 +671,7 @@
     const def = (await FS.api('entity_def', { entity }, 'GET')).def;
     const $wrap = $(wrap);
     const listFields = def.fields.filter(f => f.list);
-    const $table = $('<table class="table table-sm table-hover align-middle w-100"></table>');
+    const $table = $('<table class="table table-sm table-hover align-middle w-100"></table>').attr('id', 'crud_' + String(entity).replace(/[^\w]/g, ''));
     const $head = $('<thead><tr></tr></thead>');
     listFields.forEach(f => $head.find('tr').append($('<th>').text(f.label)));
     if (def.owned) $head.find('tr').append('<th>Autor</th>');

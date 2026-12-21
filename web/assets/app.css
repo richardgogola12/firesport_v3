@@ -361,3 +361,11 @@ a.team-link:hover { color: var(--fs); text-decoration: underline; }
 .bulk-prev { max-height: 12rem; overflow: auto; padding-left: 1.1rem; }
 .dt-search:has(.bulk-btn) { display: flex; align-items: center; justify-content: flex-end; flex-wrap: nowrap; }
 .bulk-sel { cursor: pointer; width: 1.1em; height: 1.1em; }
+
+/* zmena šírky stĺpcov */
+th.dt-rsz-th { position: relative; }
+.dt-rsz { position: absolute; top: 0; right: -4px; width: 9px; height: 100%; cursor: col-resize; z-index: 3; touch-action: none; }
+.dt-rsz::after { content: ''; position: absolute; top: 25%; bottom: 25%; left: 4px; width: 2px; border-radius: 2px; background: transparent; transition: background .15s; }
+th:hover > .dt-rsz::after, .dt-rsz:active::after { background: rgba(220, 53, 69, .45); }
+body.dt-resizing, body.dt-resizing * { cursor: col-resize !important; user-select: none !important; }
+@media (pointer: coarse) { .dt-rsz { width: 18px; right: -9px; } .dt-rsz::after { left: 8px; background: rgba(100, 116, 139, .25); } }

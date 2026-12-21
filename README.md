@@ -61,6 +61,10 @@ Administrácia → **Import histórie PDHL** (`import_pdhl.php`). Nahrajú sa XL
 
 V každej upravovateľnej tabuľke (číselníky, udalosti, pokusy udalosti) je pri vyhľadávaní tlačidlo **Hromadne zmazať**. Zmaže buď zaškrtnuté riadky (políčko v stĺpci akcií), alebo všetko, čo práve zobrazuje vyhľadávanie a filtre v stĺpcoch. Pred zmazaním ukáže zoznam a treba potvrdiť. Na serveri: oprávnenie pre každý záznam, všetko alebo nič, každý záznam do histórie zmien. Používané záznamy (družstvo s pokusmi, ročník s udalosťami, číselník v použití) a vlastný účet sa preskočia. História zmien sa hromadne mazať nedá.
 
+## Nastavenia tabuliek
+
+Každá tabuľka si pamätá hľadanie, filtre v stĺpcoch (aj či sú zobrazené), zoradenie, počet riadkov, stranu a šírky stĺpcov. Prihlásený používateľ ich má uložené pri účte (tabuľka `user_ui_state`, akcie `ui_state_get` / `ui_state_save`), takže platia na každom zariadení; neprihlásený iba v prehliadači. Šírku stĺpca zmeníš ťahaním za pravý okraj hlavičky (myš aj dotyk), dvojklik vráti pôvodnú. Tlačidlo ↺ pri vyhľadávaní vráti tabuľku do pôvodného stavu.
+
 ## Pravidlá výpočtu
 - Výsledný čas = väčší z časov LP / PP.
 - Pri rovnosti výsledného času rozhoduje rýchlejší terč (menší čas); úplná rovnosť = rovnaké miesto, ďalšie miesto sa vynechá.

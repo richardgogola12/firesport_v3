@@ -291,6 +291,7 @@ function entity_delete(array $e, int $id): void
         throw new RuntimeException('Nemôžeš zmazať sám seba.');
     }
     if (isset($e['before_delete'])) $e['before_delete']($id);
+    if ($e['name'] === 'users') q('DELETE FROM ' . t('user_ui_state') . ' WHERE user_id=?', [$id]);
     q('DELETE FROM ' . t($e['name']) . ' WHERE id=?', [$id]);
 }
 

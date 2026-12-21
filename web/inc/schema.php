@@ -211,6 +211,16 @@ function schema_migrations(): array
             ) $E",
             "ALTER TABLE " . t('leagues') . " ADD COLUMN logo MEDIUMTEXT NULL",
         ],
+        // 7: uložené nastavenia tabuliek (filtre, zoradenie, šírky stĺpcov) pri účte
+        7 => [
+            "CREATE TABLE IF NOT EXISTS " . t('user_ui_state') . " (
+                user_id INT UNSIGNED NOT NULL,
+                skey VARCHAR(120) NOT NULL,
+                data MEDIUMTEXT NOT NULL,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (user_id, skey)
+            ) $E",
+        ],
     ];
 }
 

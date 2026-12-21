@@ -42,7 +42,7 @@ function inp(string $k, $d = null)
 // iba čítanie – smú ísť cez GET (nič nemenia)
 $readOnly = ['me', 'version', 'results', 'live', 'overlay', 'league', 'events_public', 'wa_login_options',
     'entity_def', 'entity_list', 'lookups', 'attempts', 'event_editors', 'event_editor_candidates', 'event_history',
-    'audit_list', 'db_backup_list', 'my_credentials', 'update_check', 'wa_reg_options'];
+    'audit_list', 'db_backup_list', 'ui_state_get', 'my_credentials', 'update_check', 'wa_reg_options'];
 $isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
 // všetko, čo niečo mení, musí prísť ako POST (inak by stačil podvrhnutý odkaz – CSRF)
 if (!in_array($action, $readOnly, true) && !$isPost) json_err('Táto akcia vyžaduje POST.', 405);
@@ -318,6 +318,32 @@ try {
             if (!$r['ok']) json_out(['ok' => false, 'error' => 'Import sa nevykonal – opravte chyby v súbore.', 'errors' => $r['errors']]);
             error_log('[firesport] import ' . $e['name'] . ' by user ' . current_user()['id'] . ': +' . $r['inserted'] . ' ~' . $r['updated']);
             json_out($r);
+
+        case 'ui_state_get':
+            // uložený stav tabuľky (DataTables) pre prihláseného používateľa
+            $u = need_login();
+            $key = (string)inp('key', '');
+            if (!preg_match('/^[\w\-.:#?=&]{1,120}$/', $key)) json_err('Neplatný kľúč.');
+            $d = q('SELECT data FROM ' . t('user_ui_state') . ' WHERE user_id=? AND skey=?', [$u['id'], $key])->fetchColumn();
+            json_out(['ok' => true, 'state' => $d ? json_decode($d, true) : null]);
+
+        case 'ui_state_save':
+            $u = need_login();
+            $key = (string)inp('key', '');
+            if (!preg_match('/^[\w\-.:#?=&]{1,120}$/', $key)) json_err('Neplatný kľúč.');
+            $state = inp('state');
+            if ($state === null) {
+                q('DELETE FROM ' . t('user_ui_state') . ' WHERE user_id=? AND skey=?', [$u['id'], $key]);
+                json_out(['ok' => true]);
+            }
+            if (!is_array($state)) json_err('Neplatný stav.');
+            $json = json_encode($state, JSON_UNESCAPED_UNICODE);
+            if ($json === false || strlen($json) > 30000) json_err('Stav tabuľky je príliš veľký.');
+            q('INSERT INTO ' . t('user_ui_state') . ' (user_id, skey, data) VALUES (?,?,?) ON DUPLICATE KEY UPDATE data=VALUES(data)', [$u['id'], $key, $json]);
+            // najviac 300 uložených tabuliek na účet – najstaršie preč
+            $n = (int)q('SELECT COUNT(*) FROM ' . t('user_ui_state') . ' WHERE user_id=?', [$u['id']])->fetchColumn();
+            if ($n > 300) q('DELETE FROM ' . t('user_ui_state') . ' WHERE user_id=? ORDER BY updated_at LIMIT ' . ($n - 300), [$u['id']]);
+            json_out(['ok' => true]);
 
         case 'entity_delete_bulk':
             // hromadné mazanie záznamov číselníka / udalostí – všetko alebo nič, každý záznam do histórie
