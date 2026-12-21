@@ -23,6 +23,8 @@ function db_backup_create(int $keep = 20): string
         if (!preg_match('/^[A-Za-z0-9_]+$/', $tbl)) continue;
         $create = $pdo->query("SHOW CREATE TABLE `$tbl`")->fetch(PDO::FETCH_NUM)[1];
         gzwrite($gz, "DROP TABLE IF EXISTS `$tbl`;\n$create;\n\n");
+        // nebufferovaný dotaz – riadky sa čítajú postupne, aj veľká tabuľka nezaberie veľa pamäte
+        $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
         $st = $pdo->query("SELECT * FROM `$tbl`", PDO::FETCH_ASSOC);
         $batch = [];
         $cols = null;
@@ -32,6 +34,8 @@ function db_backup_create(int $keep = 20): string
             if (count($batch) >= 200) { gzwrite($gz, "INSERT INTO `$tbl` $cols VALUES\n" . implode(",\n", $batch) . ";\n"); $batch = []; }
         }
         if ($batch) gzwrite($gz, "INSERT INTO `$tbl` $cols VALUES\n" . implode(",\n", $batch) . ";\n");
+        $st->closeCursor();
+        $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, true);
         gzwrite($gz, "\n");
     }
     gzwrite($gz, "SET FOREIGN_KEY_CHECKS=1;\n");

@@ -221,6 +221,12 @@ function schema_migrations(): array
                 PRIMARY KEY (user_id, skey)
             ) $E",
         ],
+        // 8: indexy pre veľa dát (štatistiky družstiev, ligové tabuľky, zoznamy)
+        8 => [
+            "ALTER TABLE " . t('attempts') . " ADD KEY k_team (team_id, event_id)",
+            "ALTER TABLE " . t('events') . " ADD KEY k_season (league_season_id, event_date), ADD KEY k_created (created_by)",
+            "ALTER TABLE " . t('audit_log') . " ADD KEY k_user (user_id, id)",
+        ],
     ];
 }
 

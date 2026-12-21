@@ -32,8 +32,10 @@ window.FSEvent = (function () {
     cols.push({ title: 'Verdikt', data: 'flag_type_id', className: 'text-center', f: { type: 'select', options: L.flags.map(f => ({ id: f.id, text: f.code + ' – ' + f.text })) }, render: (d, t, r) => t === 'filter' ? (r.flag_code || '') : flagBadge(r), flt: { type: 'select', options: L.flags.map(x => ({ text: x.code })) } });
     cols.push({ title: 'Miesto', data: 'place', className: 'text-center', render: d => d ? `<span class="place-badge place-${d}">${d}</span>` : '' });
     if (EV.league) cols.push({ title: 'Body', data: 'league_points', className: 'text-center', render: (d, t, r) => r.league_place ? `<span class="badge text-bg-warning">${Number(d)}</span>` : '' });
-    cols.push({
-      title: '', data: null, className: 'text-end text-nowrap no-export', render: (d, t, r) =>
+
+    // stĺpec akcií je vždy prvý
+    cols.unshift({
+      title: 'Akcie', data: null, className: 'text-nowrap no-export dt-actions', render: (d, t, r) =>
         FS.bulkCheck(bulkRef, r) + `<button class="btn btn-sm btn-icon ${String(r.id) === String(baseId) ? 'btn-warning' : 'btn-light text-warning'}" data-act="base" title="Na základňu"><i class="bi bi-geo-fill"></i></button> ` +
         `<button class="btn btn-sm btn-icon btn-light" data-act="edit" title="Upraviť"><i class="bi bi-pencil"></i></button> ` +
         `<button class="btn btn-sm btn-icon btn-light text-danger" data-act="del" title="Zmazať"><i class="bi bi-trash"></i></button>`

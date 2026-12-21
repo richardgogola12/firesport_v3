@@ -654,7 +654,44 @@ try {
 
         case 'audit_list':
             need_admin();
-            json_out(['data' => q('SELECT al.id, al.created_at, al.user_name, al.ip, al.action, al.entity, al.entity_id, al.event_id, al.summary, al.changes, e.name1 AS event_name FROM ' . t('audit_log') . ' al LEFT JOIN ' . t('events') . ' e ON e.id=al.event_id ORDER BY al.id DESC LIMIT 5000')->fetchAll()]);
+            // stránkovanie, hľadanie a zoradenie na serveri (DataTables serverSide) – história môže mať milióny riadkov
+            $cols = (array)inp('columns', []);
+            $cv = fn(int $i) => trim((string)($cols[$i]['search']['value'] ?? ''));
+            $like = fn(string $v) => '%' . str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $v) . '%';
+            $where = []; $par = [];
+            $g = trim((string)(inp('search', [])['value'] ?? ''));
+            if ($g !== '') {
+                $where[] = '(al.user_name LIKE ? OR al.ip LIKE ? OR al.summary LIKE ? OR e.name1 LIKE ?)';
+                array_push($par, $like($g), $like($g), $like($g), $like($g));
+            }
+            if (($v = $cv(0)) !== '') {
+                if (preg_match('/^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})$/', $v, $m)) $v = sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]);
+                elseif (preg_match('/^(\d{1,2})\.\s*(\d{1,2})\.?$/', $v, $m)) $v = sprintf('-%02d-%02d', $m[2], $m[1]);
+                $where[] = 'al.created_at LIKE ?'; $par[] = $like($v);
+            }
+            if (($v = $cv(1)) !== '') { $where[] = '(al.user_name LIKE ? OR al.ip LIKE ?)'; array_push($par, $like($v), $like($v)); }
+            if (($v = $cv(2)) !== '') { $where[] = 'al.action = ?'; $par[] = mb_substr($v, 0, 32); }
+            if (($v = $cv(3)) !== '') {
+                $ents = array_slice(array_filter(explode(',', $v)), 0, 10);
+                $where[] = 'al.entity IN (' . implode(',', array_fill(0, count($ents), '?')) . ')';
+                array_push($par, ...$ents);
+            }
+            if (($v = $cv(4)) !== '') { $where[] = 'e.name1 LIKE ?'; $par[] = $like($v); }
+            if (($v = $cv(5)) !== '') { $where[] = 'al.summary LIKE ?'; $par[] = $like($v); }
+            $from = ' FROM ' . t('audit_log') . ' al LEFT JOIN ' . t('events') . ' e ON e.id=al.event_id';
+            $w = $where ? ' WHERE ' . implode(' AND ', $where) : '';
+            $ordCols = [0 => 'al.id', 1 => 'al.user_name', 2 => 'al.action', 3 => 'al.entity', 4 => 'e.name1', 5 => 'al.summary'];
+            $o = (array)(inp('order', [])[0] ?? []);
+            $oc = $ordCols[(int)($o['column'] ?? 0)] ?? 'al.id';
+            $od = strtolower((string)($o['dir'] ?? 'desc')) === 'asc' ? 'ASC' : 'DESC';
+            $start = max(0, (int)inp('start', 0));
+            $len = (int)inp('length', 25);
+            $len = $len < 1 ? 5000 : min($len, 5000);
+            $total = (int)q('SELECT COUNT(*) FROM ' . t('audit_log'))->fetchColumn();
+            $filtered = $where ? (int)q('SELECT COUNT(*)' . $from . $w, $par)->fetchColumn() : $total;
+            $data = q('SELECT al.id, al.created_at, al.user_name, al.ip, al.action, al.entity, al.entity_id, al.event_id, al.summary, al.changes, e.name1 AS event_name'
+                . $from . $w . " ORDER BY $oc $od, al.id DESC LIMIT $start, $len", $par)->fetchAll();
+            json_out(['draw' => (int)inp('draw', 0), 'recordsTotal' => $total, 'recordsFiltered' => $filtered, 'data' => $data]);
 
         /* ---------------- ZÁLOHA DATABÁZY ---------------- */
         case 'db_backup':
@@ -688,6 +725,9 @@ try {
             $res = event_results($eid);
             if (!$res['event']) json_err('Udalosť neexistuje.', 404);
             $ev = $res['event'];
+            $stamp = md5(json_encode([$res, $ev['base_attempt_id'], $ev['last_attempt_id'], $ev['live_config'], $action === 'live' ? can_edit_event($eid) : 0]));
+            // nič sa nezmenilo – pošli iba krátku odpoveď (live sa obnovuje každých pár sekúnd)
+            if ((string)inp('stamp', '') === $stamp) json_out(['ok' => true, 'same' => true, 'stamp' => $stamp]);
             $all = event_attempts($eid);
             $cfg = live_sanitize(json_decode((string)$ev['live_config'], true) ?: []);
             $baseId = $ev['base_attempt_id'] ? (int)$ev['base_attempt_id'] : null;
@@ -712,7 +752,7 @@ try {
                 'base' => $find($baseId),
                 'last' => $find($ev['last_attempt_id'] ? (int)$ev['last_attempt_id'] : null),
                 'next' => array_map(fn($a) => $find((int)$a['id']), next_attempts($all, $baseId, 3)),
-                'stamp' => md5(json_encode([$res, $ev['base_attempt_id'], $ev['live_config']])),
+                'stamp' => $stamp,
             ];
             if ($action === 'live') {
                 foreach ($res['groups'] as &$g) $g['rows'] = array_map('attempt_row_out', $g['rows']);

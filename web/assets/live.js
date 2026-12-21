@@ -22,8 +22,8 @@ window.FSLive = (function () {
 
   async function load() {
     try {
-      const j = await FS.api('live', { event_id: P.id }, 'GET');
-      if (j.stamp === lastStamp && cfg) return;
+      const j = await FS.api('live', cfg && lastStamp ? { event_id: P.id, stamp: lastStamp } : { event_id: P.id }, 'GET');
+      if (j.same || (j.stamp === lastStamp && cfg)) return;
       lastStamp = j.stamp;
       data = j;
       const prev = JSON.stringify(cfg);

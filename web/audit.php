@@ -10,7 +10,18 @@ page_hero('História zmien', 'Kto, kedy a čo zmenil – pokusy, časy, udalosti
 <?php page_footer([], <<<'JS'
 const ENT = { attempt: 'Pokus', events: 'Udalosť', event: 'Udalosť', teams: 'Družstvo', users: 'Používateľ', leagues: 'Liga', league_seasons: 'Ročník', league_points: 'Bodovanie', database: 'Databáza' };
 const dt = new DataTable('#audit', {
-  ajax: { url: 'api.php?action=audit_list', dataSrc: 'data' },
+  // stránkovanie a hľadanie na serveri – história môže byť veľmi dlhá
+  serverSide: true, processing: true, searchDelay: 400,
+  ajax: {
+    url: 'api.php?action=audit_list',
+    data: (d) => {
+      const un = (v) => String(v || '').replace(/^\^/, '').replace(/\$$/, '').replace(/\\(.)/g, '$1');
+      const act = un(d.columns[2].search.value);
+      d.columns[2].search.value = act ? (Object.keys(FS.auditActions).find(k => FS.auditActions[k][0] === act) || act) : '';
+      const ent = un(d.columns[3].search.value);
+      d.columns[3].search.value = ent ? Object.keys(ENT).filter(k => ENT[k] === ent).join(',') || ent : '';
+    },
+  },
   order: [[0, 'desc']], pageLength: 25, scrollX: true, language: FS.dtLang,
   layout: { topStart: ['pageLength', { buttons: FS.exportButtons('História zmien') }], topEnd: 'search' },
   columns: [

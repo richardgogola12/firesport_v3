@@ -13,7 +13,7 @@ FS.crud('#crud', 'events', {
     (r._can_attempts ? `<a class="btn btn-sm btn-fs" href="event.php?id=${r.id}" title="Pokusy"><i class="bi bi-stopwatch"></i> <span class="d-none d-md-inline">Pokusy</span></a> `
                  : `<a class="btn btn-sm btn-outline-secondary" href="results.php?id=${r.id}" title="Výsledky"><i class="bi bi-eye"></i></a> `) +
     `<div class="btn-group"><button class="btn btn-sm btn-icon btn-light dropdown-toggle" data-bs-toggle="dropdown" title="Výstupy"><i class="bi bi-display"></i></button>` +
-    `<ul class="dropdown-menu dropdown-menu-end">` +
+    `<ul class="dropdown-menu">` +
     `<li><a class="dropdown-item" href="results.php?id=${r.id}"><i class="bi bi-list-ol"></i> Výsledková listina</a></li>` +
     `<li><a class="dropdown-item" href="live.php?id=${r.id}" target="_blank"><i class="bi bi-grid-3x3"></i> Live tabuľka</a></li>` +
     `<li><a class="dropdown-item" href="overlay.php?id=${r.id}" target="_blank"><i class="bi bi-broadcast"></i> Stream overlay</a></li>` +

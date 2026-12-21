@@ -62,7 +62,7 @@
   FS.fmtTime = (v) => (v === null || v === undefined || v === '') ? '' : Number(v).toFixed(2).replace('.', ',');
 
   FS.dtLang = {
-    emptyTable: 'Žiadne záznamy', info: '_START_–_END_ z _TOTAL_', infoEmpty: '0 záznamov', infoFiltered: '(z _MAX_)',
+    thousands: ' ', decimal: ',', emptyTable: 'Žiadne záznamy', info: '_START_–_END_ z _TOTAL_', infoEmpty: '0 záznamov', infoFiltered: '(z _MAX_)',
     lengthMenu: '_MENU_ na stránku', loadingRecords: 'Načítavam…', processing: 'Spracúvam…', search: '', searchPlaceholder: 'Hľadať…',
     zeroRecords: 'Nič sa nenašlo', paginate: { first: '«', last: '»', next: '›', previous: '‹' }
   };
@@ -95,7 +95,7 @@
   };
   if (window.DataTable) {
     Object.assign(DataTable.defaults, {
-      stateSave: true, stateDuration: 0,
+      stateSave: true, stateDuration: 0, deferRender: true, // deferRender: pri tisícoch riadkov sa vykreslí iba zobrazená strana
       stateSaveCallback: function (settings, data) {
         if (settings._fsNoSave) return;
         const k = FS.dtKey(settings);
@@ -114,8 +114,13 @@
 
     // šírky stĺpcov sú súčasťou uloženého stavu
     // (udalosti stateSaveParams/stateLoadParams nebublajú – preto ako predvolené voľby)
-    DataTable.defaults.stateSaveParams = function (settings, data) { data.fsW = settings._fsW || {}; };
-    DataTable.defaults.stateLoadParams = function (settings, data) { settings._fsW = Object.assign({}, data.fsW || {}); };
+    // fsV = verzia rozloženia stĺpcov – starší uložený stav (iné poradie stĺpcov) sa nepoužije
+    const DT_STATE_V = 2;
+    DataTable.defaults.stateSaveParams = function (settings, data) { data.fsW = settings._fsW || {}; data.fsV = DT_STATE_V; };
+    DataTable.defaults.stateLoadParams = function (settings, data) {
+      if (data.fsV !== DT_STATE_V) return false;
+      settings._fsW = Object.assign({}, data.fsW || {});
+    };
 
     /* ---------- Zmena šírky stĺpcov ťahaním (myš aj dotyk) ---------- */
     const applyWidths = (api) => {
@@ -673,9 +678,10 @@
     const listFields = def.fields.filter(f => f.list);
     const $table = $('<table class="table table-sm table-hover align-middle w-100"></table>').attr('id', 'crud_' + String(entity).replace(/[^\w]/g, ''));
     const $head = $('<thead><tr></tr></thead>');
+    // stĺpec akcií je vždy prvý
+    $head.find('tr').append('<th class="no-sort">Akcie</th>');
     listFields.forEach(f => $head.find('tr').append($('<th>').text(f.label)));
     if (def.owned) $head.find('tr').append('<th>Autor</th>');
-    $head.find('tr').append('<th class="text-end no-sort">Akcie</th>');
     $table.append($head);
     $wrap.html('').append(
       $('<div class="page-hero"></div>')
@@ -715,15 +721,15 @@
     const bulkRef = { sel: new Set() };
     const columns = listFields.map((f, i) => ({ data: f.name, render: render(f), className: f.readonly || f.type === 'image' ? '' : 'editable', orderable: f.type !== 'image', defaultContent: '', responsivePriority: i < 2 ? 1 : 10 + i }));
     if (def.owned) columns.push({ data: '_owner', defaultContent: '', className: 'text-muted small', render: (d) => FS.esc(d), responsivePriority: 50 });
-    columns.push({
-      data: null, orderable: false, className: 'text-end text-nowrap no-export', responsivePriority: 2, render: (d, t, row) =>
-        (opts.rowButtons ? opts.rowButtons(row) : '') + (canRow(row) ?
-        FS.bulkCheck(bulkRef, row) + `<button class="btn btn-sm btn-icon btn-light" data-act="edit" title="Upraviť"><i class="bi bi-pencil"></i></button> ` +
+    columns.unshift({
+      data: null, orderable: false, className: 'text-nowrap no-export dt-actions', responsivePriority: 2, render: (d, t, row) =>
+        (canRow(row) ? FS.bulkCheck(bulkRef, row) : '') + (opts.rowButtons ? opts.rowButtons(row) : '') + (canRow(row) ?
+        `<button class="btn btn-sm btn-icon btn-light" data-act="edit" title="Upraviť"><i class="bi bi-pencil"></i></button> ` +
         `<button class="btn btn-sm btn-icon btn-light text-danger" data-act="del" title="Zmazať"><i class="bi bi-trash"></i></button>` : '')
     });
     const dt = new DataTable($table[0], {
       ajax: { url: 'api.php?action=entity_list&entity=' + entity, dataSrc: 'data' },
-      columns, language: FS.dtLang, pageLength: 25, responsive: false, scrollX: true, order: opts.order || [],
+      columns, language: FS.dtLang, pageLength: 25, responsive: false, scrollX: true, order: (opts.order || []).map(([i, dir]) => [i + 1, dir]),
       layout: { topStart: ['pageLength', { buttons: FS.exportButtons(opts.title || def.title) }], topEnd: 'search' },
       createdRow: (tr, row) => { if (!canRow(row)) tr.classList.add('row-readonly'); },
     });
@@ -735,7 +741,8 @@
       remove: (ids) => FS.api('entity_delete_bulk', { entity, ids }),
     }).sel;
     FS.columnFilters(dt, columns.map((c, i) => {
-      const f = listFields[i];
+      if (i === 0) return null;
+      const f = listFields[i - 1];
       if (!f) return c.data === '_owner' ? { type: 'text' } : null;
       if (f.type === 'select') return { type: 'select', options: f.options };
       if (f.type === 'bool') return { type: 'bool' };
@@ -753,7 +760,7 @@
       if ($(e.target).closest('.inline-editor, .select2').length) return;
       const cellIdx = dt.cell(this).index();
       if (!cellIdx) return;
-      const f = listFields[cellIdx.column];
+      const f = listFields[cellIdx.column - 1];
       const row = dt.row(this).data();
       if (!f || !canRow(row)) return;
       FS.inlineEdit(this, f, row[f.name], async (val) => {

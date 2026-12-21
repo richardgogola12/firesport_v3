@@ -65,6 +65,15 @@ V každej upravovateľnej tabuľke (číselníky, udalosti, pokusy udalosti) je 
 
 Každá tabuľka si pamätá hľadanie, filtre v stĺpcoch (aj či sú zobrazené), zoradenie, počet riadkov, stranu a šírky stĺpcov. Prihlásený používateľ ich má uložené pri účte (tabuľka `user_ui_state`, akcie `ui_state_get` / `ui_state_save`), takže platia na každom zariadení; neprihlásený iba v prehliadači. Šírku stĺpca zmeníš ťahaním za pravý okraj hlavičky (myš aj dotyk), dvojklik vráti pôvodnú. Tlačidlo ↺ pri vyhľadávaní vráti tabuľku do pôvodného stavu.
 
+## Výkon pri veľa dátach
+
+Overené na testovacej databáze s 1 750 udalosťami, 41 000 pokusmi, 2 100 družstvami, 3 000 používateľmi a 200 000 záznamami histórie. Všetky stránky a API odpovedajú do 0,3 s. Výnimkou je štatistika družstva s 1 600 udalosťami, ktorá trvá okolo 1,4 s.
+- Indexy (migrácia 8): `attempts(team_id, event_id)`, `events(league_season_id, event_date)`, `events(created_by)`, `audit_log(user_id, id)`.
+- História zmien: stránkovanie, hľadanie, filtre a zoradenie na serveri (`audit_list` = DataTables serverSide), takže je dostupná celá história, nielen posledných 5 000.
+- Live: klient posiela `stamp`. Keď sa nič nezmenilo, server vráti krátku odpoveď `{same:true}` a neposiela celé výsledky.
+- Záloha DB číta tabuľky nebufferovane, takže pamäť nerastie s veľkosťou tabuliek (200 000 riadkov: 2 MB namiesto 49 MB).
+- DataTables: `deferRender`, vykresľuje sa iba zobrazená strana.
+
 ## Pravidlá výpočtu
 - Výsledný čas = väčší z časov LP / PP.
 - Pri rovnosti výsledného času rozhoduje rýchlejší terč (menší čas); úplná rovnosť = rovnaké miesto, ďalšie miesto sa vynechá.
