@@ -482,7 +482,17 @@
   FS.exportButtons = function (title) {
     const fname = () => (title || 'export').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '_') + '_' + new Date().toISOString().slice(0, 10);
     // exportujú sa iba zobrazené stĺpce (skryté v menu tabuľky sa vynechajú)
-    const eo = { columns: ':visible:not(.no-export)', orthogonal: 'export', format: { body: (d) => stripHtml(d), header: (d) => stripHtml(d) } };
+    // desatinné čísla: v zobrazení „13,50“ (čas), z DB „17.00“ – do Excelu ako skutočné číslo, inde so slovenskou čiarkou
+    const numFix = (txt, dot) => {
+      const t = String(txt ?? '').trim();
+      const m = /^(-?)(\d+)(?:[.,](\d+))?$/.exec(t);
+      if (!m || (m[2].length > 1 && m[2][0] === '0' && !m[3])) return t; // nie číslo alebo kód s nulou na začiatku (zachovať)
+      const dec = m[3] && /[1-9]/.test(m[3]) ? m[3] : '';
+      return m[1] + m[2] + (dec ? (dot ? '.' : ',') + dec : '');
+    };
+    const eo = { columns: ':visible:not(.no-export)', orthogonal: 'export', format: { body: (d) => numFix(stripHtml(d), false), header: (d) => stripHtml(d) } };
+    // Excel: bodka → DataTables zapíše číslo (nie text „13,50“, ktorý by sa zmenil na 1350); 2 desatinné miesta → formát #,##0.00
+    const eoXls = Object.assign({}, eo, { format: { body: (d) => { const v = numFix(stripHtml(d), true); return /^-?\d+\.\d$/.test(v) ? v + '0' : v; }, header: (d) => stripHtml(d) } });
     const base = { exportOptions: eo, title: title || '', filename: fname };
     // pri serverovej tabuľke sa pred exportom načíta celý filter (všetky strany), potom sa vráti pôvodné stránkovanie
     const srv = (inner) => function (e, dt, node, config, cb) {
@@ -514,7 +524,7 @@
         },
         Object.assign({ extend: 'copyHtml5', text: '<i class="bi bi-clipboard me-2"></i>Kopírovať', action: ext('copyHtml5') }, base),
         Object.assign({ extend: 'csvHtml5', text: '<i class="bi bi-filetype-csv me-2"></i>CSV', bom: true, fieldSeparator: ';', action: ext('csvHtml5') }, base),
-        Object.assign({ extend: 'excelHtml5', text: '<i class="bi bi-file-earmark-excel me-2"></i>Excel (xlsx)', action: ext('excelHtml5') }, base, { title: '', sheetName: (title || 'Export').slice(0, 31) }),
+        Object.assign({ extend: 'excelHtml5', text: '<i class="bi bi-file-earmark-excel me-2"></i>Excel (xlsx)', action: ext('excelHtml5') }, base, { exportOptions: eoXls, title: '', sheetName: (title || 'Export').slice(0, 31) }),
         Object.assign({
           text: '<i class="bi bi-file-earmark-pdf me-2"></i>PDF', className: 'buttons-pdf',
           action: async function (e, dt, node, config, cb) {
