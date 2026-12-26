@@ -78,6 +78,8 @@ function page_header(string $title, string $active = '', array $opts = []): void
         <?= $nav('events', 'index.php', 'calendar-week', 'Udalosti') ?>
         <?= $nav('league', 'league.php', 'trophy', 'Liga') ?>
         <?= $nav('teams', 'team.php', 'bar-chart-line', 'Družstvá') ?>
+        <?= is_attendance_manager() ? $nav('attendance', 'attendance.php', 'clipboard-check', 'Dochádzka') : '' ?>
+        <?= $u ? $nav('member', 'member.php', 'person-lines-fill', 'Môj prehľad') : '' ?>
         <?php if ($u && $u['role'] === 'admin'): ?>
         <li class="nav-item dropdown">
           <a class="nav-link dropdown-toggle <?= $active === 'admin' ? 'active' : '' ?>" href="#" data-bs-toggle="dropdown"><i class="bi bi-gear"></i> Administrácia</a>

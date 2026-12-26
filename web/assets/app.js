@@ -545,7 +545,7 @@
   /* ---------- História zmien ---------- */
   FS.auditActions = { create: ['Pridanie', 'success', 'plus-circle'], update: ['Úprava', 'primary', 'pencil'], delete: ['Zmazanie', 'danger', 'trash'],
     reorder: ['Poradie', 'secondary', 'arrow-down-up'], base: ['Základňa', 'warning', 'geo-fill'], config: ['Nastavenie', 'info', 'sliders'],
-    editor_add: ['Zapisovateľ +', 'success', 'person-plus'], editor_remove: ['Zapisovateľ −', 'danger', 'person-dash'], backup: ['Záloha', 'dark', 'database'] };
+    editor_add: ['Zapisovateľ +', 'success', 'person-plus'], editor_remove: ['Zapisovateľ −', 'danger', 'person-dash'], backup: ['Záloha', 'dark', 'database'], export: ['Export', 'info', 'download'] };
   FS.auditBadge = (a) => { const x = FS.auditActions[a] || [a, 'secondary', 'dot']; return `<span class="badge rounded-pill text-bg-${x[1]}"><i class="bi bi-${x[2]}"></i> ${FS.esc(x[0])}</span>`; };
   FS.auditChanges = (json) => {
     let c; try { c = typeof json === 'string' ? JSON.parse(json || 'null') : json; } catch (e) { c = null; }
@@ -885,7 +885,7 @@
     const $m = $(`<div class="modal fade" tabindex="-1"><div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down"><div class="modal-content">
       <div class="modal-header"><h5 class="modal-title"><i class="bi bi-person-lock text-fs me-2"></i>Členovia – <span></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body">
-        <div class="alert alert-light border small"><i class="bi bi-info-circle me-1"></i>Členovia vidia neverejné udalosti (napr. tréningy), na ktorých toto družstvo štartovalo – iba pokusy svojich družstiev. Jeden používateľ môže byť členom viacerých družstiev.</div>
+        <div class="alert alert-light border small"><i class="bi bi-info-circle me-1"></i>Členovia vidia neverejné udalosti (napr. tréningy), na ktorých toto družstvo štartovalo – iba pokusy svojich družstiev. V dochádzke sa ponúkajú automaticky. Jeden používateľ môže byť členom viacerých družstiev.</div>
         <label class="form-label small fw-semibold">Pridať člena</label>
         <select class="form-select" data-add></select>
         <div class="form-text">Napíš aspoň 2 znaky mena, prihlasovacieho mena alebo e-mailu.</div>

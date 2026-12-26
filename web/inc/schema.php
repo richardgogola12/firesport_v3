@@ -253,6 +253,57 @@ function schema_migrations(): array
                 KEY k_user (user_id)
             ) $E",
         ],
+        11 => [
+            // dochádzka: členovia (aj bez účtu), ich družstvá, fotky, záznamy a správcovia dochádzky udalosti
+            "CREATE TABLE IF NOT EXISTS " . t('persons') . " (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                user_id INT UNSIGNED NULL COMMENT 'prepojený účet',
+                name VARCHAR(128) NOT NULL,
+                private_enc TEXT NULL COMMENT 'osobné údaje, šifrované',
+                active TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT UNSIGNED NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY u_user (user_id),
+                KEY k_created (created_by)
+            ) $E",
+            "CREATE TABLE IF NOT EXISTS " . t('person_teams') . " (
+                person_id INT UNSIGNED NOT NULL,
+                team_id INT UNSIGNED NOT NULL,
+                PRIMARY KEY (person_id, team_id),
+                KEY k_team (team_id)
+            ) $E",
+            "CREATE TABLE IF NOT EXISTS " . t('person_photos') . " (
+                person_id INT UNSIGNED NOT NULL PRIMARY KEY,
+                photo_enc MEDIUMTEXT NOT NULL,
+                thumb_enc MEDIUMTEXT NOT NULL,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+            ) $E",
+            "CREATE TABLE IF NOT EXISTS " . t('attendance') . " (
+                event_id INT UNSIGNED NOT NULL,
+                person_id INT UNSIGNED NOT NULL,
+                status ENUM('present','late','excused','absent') NOT NULL,
+                note VARCHAR(160) NOT NULL DEFAULT '',
+                marked_by INT UNSIGNED NULL,
+                marked_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (event_id, person_id),
+                KEY k_person (person_id)
+            ) $E",
+            "CREATE TABLE IF NOT EXISTS " . t('attendance_managers') . " (
+                event_id INT UNSIGNED NOT NULL,
+                user_id INT UNSIGNED NOT NULL,
+                added_by INT UNSIGNED NULL,
+                PRIMARY KEY (event_id, user_id),
+                KEY k_user (user_id)
+            ) $E",
+            // doterajší členovia družstiev s účtom sú hneď v ponuke
+            "INSERT IGNORE INTO " . t('persons') . " (user_id, name) SELECT DISTINCT u.id, IF(u.name<>'', u.name, u.username) FROM " . t('users') . " u JOIN " . t('team_members') . " tm ON tm.user_id=u.id",
+        ],
+        12 => [
+            "ALTER TABLE " . t('event_types') . " ADD COLUMN track_attendance TINYINT(1) NOT NULL DEFAULT 0 AFTER is_private",
+        ],
+        13 => [
+            "ALTER TABLE " . t('users') . " ADD COLUMN can_attendance TINYINT(1) NOT NULL DEFAULT 0 AFTER role",
+        ],
     ];
 }
 

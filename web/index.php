@@ -15,6 +15,7 @@ FS.crud('#crud', 'events', {
   rowButtons: (r) =>
     (r._can_attempts ? `<a class="btn btn-sm btn-fs" href="event.php?id=${r.id}" title="Pokusy"><i class="bi bi-stopwatch"></i> <span class="d-none d-md-inline">Pokusy</span></a> `
                  : `<a class="btn btn-sm btn-outline-secondary" href="results.php?id=${r.id}" title="Výsledky"><i class="bi bi-eye"></i></a> `) +
+    (r._can_attendance ? `<a class="btn btn-sm btn-light" href="attendance.php?id=${r.id}" title="Dochádzka"><i class="bi bi-clipboard-check"></i> <span class="d-none d-md-inline">Dochádzka</span></a> ` : '') +
     `<div class="btn-group"><button class="btn btn-sm btn-icon btn-light dropdown-toggle" data-bs-toggle="dropdown" title="Výstupy"><i class="bi bi-display"></i></button>` +
     `<ul class="dropdown-menu">` +
     `<li><a class="dropdown-item" href="results.php?id=${r.id}"><i class="bi bi-list-ol"></i> Výsledková listina</a></li>` +
@@ -39,6 +40,8 @@ else:
         LEFT JOIN ' . t('leagues') . ' l ON l.id=ls.league_id
         WHERE e.event_date >= ? AND e.event_date < ? AND ' . $vis . '
         ORDER BY e.event_date DESC, e.id DESC', [$y . '-01-01', ($y + 1) . '-01-01'])->fetchAll();
+    // pri ktorých udalostiach smie prihlásený zapisovať dochádzku
+    $attOk = $u && $events ? array_flip(q('SELECT e.id FROM ' . t('events') . ' e WHERE e.event_date >= ? AND e.event_date < ? AND ' . attendance_tracked_sql() . ' AND ' . attendance_manage_sql(), [$y . '-01-01', ($y + 1) . '-01-01'])->fetchAll(PDO::FETCH_COLUMN)) : [];
     $byMonth = [];
     foreach ($events as $ev) $byMonth[(int)date('n', strtotime($ev['event_date']))][] = $ev;
     $monthNames = ['', 'Január', 'Február', 'Marec', 'Apríl', 'Máj', 'Jún', 'Júl', 'August', 'September', 'Október', 'November', 'December'];
@@ -87,6 +90,7 @@ else:
         <div class="tl-actions">
           <a class="btn btn-sm btn-fs" href="results.php?id=<?= (int)$ev['id'] ?>"><i class="bi bi-list-ol"></i> Výsledky</a>
           <a class="btn btn-sm btn-light" href="live.php?id=<?= (int)$ev['id'] ?>"><i class="bi bi-grid-3x3"></i> Live</a>
+          <?php if (isset($attOk[$ev['id']])): ?><a class="btn btn-sm btn-light" href="attendance.php?id=<?= (int)$ev['id'] ?>"><i class="bi bi-clipboard-check"></i> Dochádzka</a><?php endif; ?>
         </div>
       </div>
     </article>

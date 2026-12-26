@@ -25,6 +25,7 @@ page_hero($ev['name1'],
     . '<a class="btn btn-outline-dark" href="results.php?id=' . $id . '"><i class="bi bi-list-ol"></i> <span class="hide-xs">Výsledky</span></a>'
     . '<a class="btn btn-outline-dark" href="live.php?id=' . $id . '" target="_blank"><i class="bi bi-grid-3x3"></i> <span class="hide-xs">Live</span></a>'
     . '<a class="btn btn-outline-dark" href="overlay.php?id=' . $id . '" target="_blank"><i class="bi bi-broadcast"></i> <span class="hide-xs">Overlay</span></a></div>'
+    . (can_manage_attendance($id) ? '<a class="btn btn-outline-dark" href="attendance.php?id=' . $id . '"><i class="bi bi-clipboard-check"></i> <span class="hide-xs">Dochádzka</span></a>' : '')
     . '<div class="btn-group">'
     . (is_event_owner($id) ? '<button class="btn btn-light" id="btnEditors" title="Zapisovatelia"><i class="bi bi-people"></i> <span class="hide-xs">Zapisovatelia</span></button>' : '')
     . '<button class="btn btn-light" id="btnHistory" title="História zmien"><i class="bi bi-clock-history"></i> <span class="hide-xs">História</span></button></div>');
