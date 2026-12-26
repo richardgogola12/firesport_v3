@@ -98,6 +98,8 @@ function team_merge(array $sel): array
                 try {
                     q('INSERT IGNORE INTO ' . t('team_members') . ' (team_id, user_id, created_at) SELECT ?, user_id, created_at FROM ' . t('team_members') . ' WHERE team_id=?', [$target, $mid]);
                     q('DELETE FROM ' . t('team_members') . ' WHERE team_id=?', [$mid]);
+                    q('INSERT IGNORE INTO ' . t('person_teams') . ' (person_id, team_id) SELECT person_id, ? FROM ' . t('person_teams') . ' WHERE team_id=?', [$target, $mid]);
+                    q('DELETE FROM ' . t('person_teams') . ' WHERE team_id=?', [$mid]);
                 } catch (Throwable $ex) { }
                 q('DELETE FROM ' . t('teams') . ' WHERE id=?', [$mid]);
                 audit('delete', 'teams', $mid, null, ['name' => $m['name'], 'pokusy' => $m['attempts']], null, 'Zlúčené do: ' . $name);

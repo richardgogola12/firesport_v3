@@ -26,12 +26,14 @@ function db_backup_create(int $keep = 20): string
         // nebufferovaný dotaz – riadky sa čítajú postupne, aj veľká tabuľka nezaberie veľa pamäte
         $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
         $st = $pdo->query("SELECT * FROM `$tbl`", PDO::FETCH_ASSOC);
-        $batch = [];
+        $batch = []; $size = 0;
         $cols = null;
         while ($row = $st->fetch()) {
             if ($cols === null) $cols = '(`' . implode('`,`', array_keys($row)) . '`)';
-            $batch[] = '(' . implode(',', array_map(fn($v) => $v === null ? 'NULL' : $pdo->quote((string)$v), $row)) . ')';
-            if (count($batch) >= 200) { gzwrite($gz, "INSERT INTO `$tbl` $cols VALUES\n" . implode(",\n", $batch) . ";\n"); $batch = []; }
+            $batch[] = $ins = '(' . implode(',', array_map(fn($v) => $v === null ? 'NULL' : $pdo->quote((string)$v), $row)) . ')';
+            $size += strlen($ins);
+            // najviac 200 riadkov alebo ~1 MB na príkaz (fotky členov), aby import neprekročil max_allowed_packet
+            if (count($batch) >= 200 || $size > 1000000) { gzwrite($gz, "INSERT INTO `$tbl` $cols VALUES\n" . implode(",\n", $batch) . ";\n"); $batch = []; $size = 0; }
         }
         if ($batch) gzwrite($gz, "INSERT INTO `$tbl` $cols VALUES\n" . implode(",\n", $batch) . ";\n");
         $st->closeCursor();

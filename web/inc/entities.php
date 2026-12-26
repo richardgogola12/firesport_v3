@@ -26,6 +26,7 @@ function entities(): array
             'fields' => [
                 'name' => ['label' => 'Názov', 'type' => 'text', 'required' => true],
                 'is_private' => ['label' => 'Neverejné (vidia iba členovia družstiev)', 'type' => 'bool', 'default' => 0],
+                'track_attendance' => ['label' => 'Sledovať dochádzku', 'type' => 'bool', 'default' => 0],
                 'sort_order' => ['label' => 'Poradie', 'type' => 'int', 'default' => 0],
             ],
         ],
@@ -104,6 +105,7 @@ function entities(): array
                 'name' => ['label' => 'Meno', 'type' => 'text'],
                 'email' => ['label' => 'E-mail', 'type' => 'text'],
                 'role' => ['label' => 'Rola', 'type' => 'select', 'options' => [['id' => 'user', 'text' => 'používateľ'], ['id' => 'admin', 'text' => 'administrátor']], 'default' => 'user'],
+                'can_attendance' => ['label' => 'Správa dochádzky (všetky udalosti)', 'type' => 'bool', 'default' => 0],
                 'active' => ['label' => 'Aktívny', 'type' => 'bool', 'default' => 1],
                 'password' => ['label' => 'Heslo (nové)', 'type' => 'password', 'list' => false, 'column' => 'password_hash'],
                 'last_login' => ['label' => 'Posledné prihlásenie', 'type' => 'text', 'readonly' => true],
@@ -131,6 +133,8 @@ function entities(): array
                 q('DELETE at FROM ' . t('attempt_times') . ' at JOIN ' . t('attempts') . ' a ON a.id=at.attempt_id WHERE a.event_id=?', [$id]);
                 q('DELETE FROM ' . t('attempts') . ' WHERE event_id=?', [$id]);
                 try { q('DELETE FROM ' . t('event_editors') . ' WHERE event_id=?', [$id]); } catch (Throwable $e) { }
+                q('DELETE FROM ' . t('attendance') . ' WHERE event_id=?', [$id]);
+                q('DELETE FROM ' . t('attendance_managers') . ' WHERE event_id=?', [$id]);
             },
         ],
     ];
@@ -325,12 +329,18 @@ function entity_rows_out(array $e, array $rows): array
     if ($e['name'] === 'events' && $u) {
         try { $editorOf = array_flip(array_map('intval', q('SELECT event_id FROM ' . t('event_editors') . ' WHERE user_id=?', [(int)$u['id']])->fetchAll(PDO::FETCH_COLUMN))); } catch (Throwable $ex) { }
     }
+    // udalosti, pri ktorých sa sleduje dochádzka a používateľ ju smie zapisovať
+    $attOf = [];
+    if ($e['name'] === 'events' && $u && $rows) {
+        $attOf = array_flip(q('SELECT e.id FROM ' . t('events') . ' e WHERE e.id IN (' . implode(',', array_map(fn($r) => (int)$r['id'], $rows)) . ') AND ' . attendance_tracked_sql() . ' AND ' . attendance_manage_sql())->fetchAll(PDO::FETCH_COLUMN));
+    }
     foreach ($rows as &$r) {
         unset($r['password_hash']);
         foreach ($maps as $k => $m) $r[$k . '__label'] = $m[$r[$k]] ?? '';
         if (!empty($e['owned'])) {
             $r['_owner'] = $owners[$r['created_by']] ?? '';
             $r['_can_edit'] = $u && ($u['role'] === 'admin' || (int)$r['created_by'] === (int)$u['id']);
+            if ($e['name'] === 'events') $r['_can_attendance'] = isset($attOf[$r['id']]);
             if ($e['name'] === 'events') $r['_can_attempts'] = $r['_can_edit'] || ($u && isset($editorOf[(int)$r['id']]));
         }
     }
@@ -397,7 +407,9 @@ function entity_delete(array $e, int $id): void
     if ($e['name'] === 'users') {
         q('DELETE FROM ' . t('user_ui_state') . ' WHERE user_id=?', [$id]);
         try { q('DELETE FROM ' . t('remember_tokens') . ' WHERE user_id=?', [$id]); } catch (Throwable $ex) { }
+        person_detach_user($id);
     }
+    if ($e['name'] === 'teams') q('DELETE FROM ' . t('person_teams') . ' WHERE team_id=?', [$id]);
     if ($e['name'] === 'users' || $e['name'] === 'teams') {
         try { q('DELETE FROM ' . t('team_members') . ' WHERE ' . ($e['name'] === 'users' ? 'user_id' : 'team_id') . '=?', [$id]); } catch (Throwable $ex) { }
     }

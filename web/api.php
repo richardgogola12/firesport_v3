@@ -56,7 +56,8 @@ function inp_str(string $k, string $d = ''): string
 // iba čítanie – smú ísť cez GET (nič nemenia)
 $readOnly = ['me', 'version', 'account_quick', 'results', 'live', 'overlay', 'league', 'events_public', 'wa_login_options',
     'entity_def', 'entity_list', 'lookups', 'attempts', 'event_editors', 'event_editor_candidates', 'event_history',
-    'audit_list', 'team_attempts', 'team_members', 'team_member_candidates', 'db_backup_list', 'ui_state_get', 'teams_dupes', 'my_credentials', 'update_check', 'wa_reg_options'];
+    'audit_list', 'team_attempts', 'team_members', 'team_member_candidates', 'db_backup_list', 'ui_state_get', 'teams_dupes', 'my_credentials', 'update_check', 'wa_reg_options',
+    'att_events', 'att_roster', 'att_candidates', 'att_team', 'att_managers', 'att_manager_candidates', 'att_matrix', 'persons_list', 'person_pick', 'person_photo', 'person_attendance'];
 $isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
 // všetko, čo niečo mení, musí prísť ako POST (inak by stačil podvrhnutý odkaz – CSRF)
 if (!in_array($action, $readOnly, true) && !$isPost) json_err('Táto akcia vyžaduje POST.', 405);
@@ -776,7 +777,9 @@ try {
         case 'event_history':
             $eid = inp_int('event_id');
             need_event_owner($eid);
-            json_out(['ok' => true, 'data' => q('SELECT id, created_at, user_name, action, entity, entity_id, summary, changes FROM ' . t('audit_log') . ' WHERE event_id=? ORDER BY id DESC LIMIT 1000', [$eid])->fetchAll()]);
+            // mená z dochádzky vidí iba ten, kto ju smie spravovať (zapisovateľ pokusov nie)
+            $noAtt = can_manage_attendance($eid) ? '' : ' AND entity<>"attendance"';
+            json_out(['ok' => true, 'data' => q('SELECT id, created_at, user_name, action, entity, entity_id, summary, changes FROM ' . t('audit_log') . ' WHERE event_id=?' . $noAtt . ' ORDER BY id DESC LIMIT 1000', [$eid])->fetchAll()]);
 
         case 'audit_list':
             need_admin();
@@ -876,6 +879,7 @@ try {
             $who = $usr['name'] ?: $usr['username'];
             if ($action === 'team_member_add') {
                 $n = q('INSERT IGNORE INTO ' . t('team_members') . ' (team_id, user_id) VALUES (?,?)', [$tid, $uid])->rowCount();
+                person_for_user($uid); // hneď sa ponúka v dochádzke
                 if ($n) audit('create', 'team_members', $tid, null, null, ['user' => $who], 'Člen družstva ' . $team['name'] . ': ' . $who);
             } else {
                 $n = q('DELETE FROM ' . t('team_members') . ' WHERE team_id=? AND user_id=?', [$tid, $uid])->rowCount();
@@ -980,6 +984,11 @@ try {
             json_out(['ok' => true, 'done' => schema_migrate(), 'schema' => schema_version()]);
 
         default:
+            // dochádzka a členovia (att_*, person*)
+            if (preg_match('/^(att_|persons?_)/', $action)) {
+                require __DIR__ . '/inc/attendance_api.php';
+                attendance_api($action);
+            }
             json_err('Neznáma akcia.', 404);
     }
 } catch (PDOException $e) {
