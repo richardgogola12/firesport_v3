@@ -586,6 +586,7 @@ function fmt_time($v): string
 }
 
 require_once __DIR__ . '/schema.php';
+require_once __DIR__ . '/attendance.php';
 
 /** Hodnota pre LIKE '%…%' s ošetrenými zástupnými znakmi */
 function dt_like_esc(string $v): string

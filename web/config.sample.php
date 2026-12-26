@@ -32,6 +32,10 @@ return [
         'cron_key' => '',
     ],
 
+    // Kľúč k osobným údajom členov (64 hex znakov). Prázdny = vytvorí sa sám vo var/person-key.php.
+    // Bez kľúča sa osobné údaje a fotky nedajú prečítať, preto ho zálohuj oddelene od databázy.
+    'data_key' => '',
+
     // Povoliť verejnú registráciu nových používateľov
     'registration' => true,
 

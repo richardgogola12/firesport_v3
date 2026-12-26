@@ -38,7 +38,7 @@ page_hero('Záloha databázy', 'Kompletná záloha všetkých tabuliek aplikáci
 ?>
 <div class="card fs-card mb-3"><div class="card-body">
   <h5><i class="bi bi-archive text-fs"></i> Uložené zálohy</h5>
-  <p class="text-muted small">Zálohy sú v priečinku <code>var/backup</code> mimo dosahu verejnosti. Obnova: súbor rozbaľ a importuj cez phpMyAdmin (záložka Import).</p>
+  <p class="text-muted small">Zálohy sú v priečinku <code>var/backup</code> mimo dosahu verejnosti. Obnova: súbor rozbaľ a importuj cez phpMyAdmin (záložka Import).<br><b>Osobné údaje a fotky členov sú šifrované.</b> Na ich obnovu treba aj kľúč <code>var/person-key.php</code>. Skopíruj si ho z FTP a ulož oddelene od záloh.</p>
   <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Súbor</th><th>Dátum</th><th class="text-end">Veľkosť</th><th></th></tr></thead><tbody id="bkList"></tbody></table></div>
 </div></div>
 <div class="card fs-card"><div class="card-body">

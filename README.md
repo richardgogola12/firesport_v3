@@ -165,3 +165,31 @@ Web sa dá nainštalovať ako aplikácia (Android/Chrome: tlačidlo „Inštalov
 - V **Administrácia → Družstvá** tlačidlom 🔒 (Členovia) pridáš k družstvu používateľov. Jeden používateľ môže byť vo viacerých družstvách.
 - Člen vidí neverejné udalosti, na ktorých jeho družstvo štartovalo – iba pokusy svojich družstiev (výsledky, live, štatistiky družstva).
 - Všetko vidí administrátor, autor udalosti a jej zapisovatelia.
+
+## Dochádzka a karta člena (v3.24)
+
+**Zapnutie:** Administrácia → Druhy udalostí → zaškrtni **Sledovať dochádzku** (predvolene je vypnuté).
+
+**Kto zapisuje** (`can_manage_attendance()` v `inc/attendance.php`):
+- autor udalosti a administrátor;
+- ten, koho autor pridá v hárku dochádzky tlačidlom „Kto môže zapisovať“ (`attendance_managers`);
+- používateľ s príznakom „Správa dochádzky (všetky udalosti)“, ktorý nastavuje admin v Používateľoch.
+
+Zapisovateľ pokusov dochádzku nevidí, ani v histórii udalosti.
+
+**Hárok** (`attendance.php?id=`):
+- Mená sa ponúkajú samé: členovia štartujúcich družstiev a ľudia z posledných 10 udalostí rovnakého druhu a autora.
+- Dá sa pridať celé družstvo, označiť „Ako naposledy“ alebo všetkých neoznačených naraz.
+- Nové meno sa píše raz. Člen nemusí mať účet (`persons`); admin ho môže neskôr prepojiť s účtom alebo zlúčiť duplicitu.
+
+**Prehľad** (`attendance.php`): udalosti, členovia a tabuľka „Kto kedy bol“.
+
+**Karta člena** (`member.php`): percento účasti, séria, mesiace, záznamy, osobné údaje, foto a export (ZIP, Excel, PDF).
+
+**Ochrana osobných údajov:**
+- Osobné údaje vidí iba sám člen a administrátor. Kým člen nemá účet, aj ten, kto ho založil.
+- Správca dochádzky vidí meno, družstvo a dochádzku zo svojich udalostí. Foto iba pri spoločnom družstve alebo s právom na všetky udalosti.
+- Údaje a fotky sú v databáze šifrované (AES-256-GCM). Kľúč je vo `var/person-key.php` (vytvorí sa sám) alebo v `data_key` v `config.local.php`. **Zálohuj ho oddelene od databázy**, bez neho sa údaje nedajú obnoviť.
+- Foto server znovu vykreslí, takže sa odstráni EXIF aj poloha.
+- História zmien obsahuje iba názvy zmenených polí. Export sa do nej zapíše.
+- Zmazanie účtu vymaže osobné údaje a foto, dochádzka ostane pod menom.
