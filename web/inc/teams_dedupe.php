@@ -93,6 +93,7 @@ function team_merge(array $sel): array
                     $labeled += q('UPDATE ' . t('attempts') . " SET team_label=? WHERE team_id=? AND team_label=''", [mb_substr($m['label'], 0, 32), $mid])->rowCount();
                 }
                 if ($mid === $target) continue;
+                q('UPDATE ' . t('events') . ' SET team_id=? WHERE team_id=?', [$target, $mid]);
                 $moved += q('UPDATE ' . t('attempts') . ' SET team_id=? WHERE team_id=?', [$target, $mid])->rowCount();
                 // členovia zlúčeného družstva prejdú na cieľové
                 try {

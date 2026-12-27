@@ -88,8 +88,12 @@ else:
           </div>
         </div>
         <div class="tl-actions">
+          <?php if ($ev['is_private'] && !(int)$ev['teams']): // brigáda, schôdza, plánovaný tréning – výsledky nemá ?>
+          <a class="btn btn-sm btn-fs" href="results.php?id=<?= (int)$ev['id'] ?>"><i class="bi bi-info-circle"></i> Detail</a>
+          <?php else: ?>
           <a class="btn btn-sm btn-fs" href="results.php?id=<?= (int)$ev['id'] ?>"><i class="bi bi-list-ol"></i> Výsledky</a>
           <a class="btn btn-sm btn-light" href="live.php?id=<?= (int)$ev['id'] ?>"><i class="bi bi-grid-3x3"></i> Live</a>
+          <?php endif; ?>
           <?php if (isset($attOk[$ev['id']])): ?><a class="btn btn-sm btn-light" href="attendance.php?id=<?= (int)$ev['id'] ?>"><i class="bi bi-clipboard-check"></i> Dochádzka</a><?php endif; ?>
         </div>
       </div>

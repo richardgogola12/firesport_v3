@@ -311,6 +311,37 @@ function person_assignable_teams(): array
     return $ids ? q('SELECT id, name AS text FROM ' . t('teams') . ' WHERE id IN (' . implode(',', $ids) . ') ORDER BY name')->fetchAll() : [];
 }
 
+/** Predvolené družstvo novej udalosti: z poslednej vlastnej udalosti, inak prvé vlastné družstvo (0 = žiadne) */
+function event_default_team(): int
+{
+    $u = current_user();
+    if (!$u) return 0;
+    $may = array_map('intval', array_column(person_assignable_teams(), 'id'));
+    $last = (int)q('SELECT team_id FROM ' . t('events') . ' WHERE created_by=? AND team_id IS NOT NULL ORDER BY id DESC LIMIT 1', [(int)$u['id']])->fetchColumn();
+    foreach (array_merge([$last], viewer_team_ids()) as $id) if (in_array($id, $may, true)) return $id;
+    return 0;
+}
+
+/** Ponuka družstiev pri udalosti: prideliteľné (vlastné prvé) a tie, ktoré už vlastné udalosti majú */
+function event_team_options(): array
+{
+    $u = current_user();
+    if (!$u) return [];
+    $own = implode(',', viewer_team_ids()) ?: '0';
+    $w = attendance_all() ? 'tt.active=1 OR tt.id IN (SELECT e.team_id FROM ' . t('events') . ' e WHERE e.team_id IS NOT NULL)'
+        : 'tt.id IN (' . $own . ') OR tt.id IN (SELECT e.team_id FROM ' . t('events') . ' e WHERE e.team_id IS NOT NULL AND e.created_by=' . (int)$u['id'] . ')';
+    return q('SELECT tt.id, tt.name AS text FROM ' . t('teams') . ' tt WHERE ' . $w . ' ORDER BY (tt.id IN (' . $own . ')) DESC, tt.name')->fetchAll();
+}
+
+/** Zaradí člena bez družstva do daného družstva; členovi, ktorý už družstvo má, nič nemení. Vráti názov družstva alebo ''. */
+function person_first_team(int $pid, int $teamId): string
+{
+    if (!$pid || !$teamId || q('SELECT 1 FROM ' . t('person_teams') . ' WHERE person_id=? LIMIT 1', [$pid])->fetchColumn()) return '';
+    $name = (string)q('SELECT name FROM ' . t('teams') . ' WHERE id=?', [$teamId])->fetchColumn();
+    if ($name !== '') q('INSERT IGNORE INTO ' . t('person_teams') . ' (person_id, team_id) VALUES (?,?)', [$pid, $teamId]);
+    return $name;
+}
+
 function person_clean_name($v): string
 {
     $v = trim((string)preg_replace('/[\s\p{C}]+/u', ' ', is_scalar($v) ? (string)$v : ''));

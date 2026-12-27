@@ -6,7 +6,7 @@ require_once __DIR__ . '/dt.php';
 function att_need_event(int $eid): array
 {
     need_login();
-    $ev = q('SELECT id, name1, event_date, event_type_id, created_by FROM ' . t('events') . ' WHERE id=?', [$eid])->fetch();
+    $ev = q('SELECT id, name1, event_date, event_type_id, team_id, created_by FROM ' . t('events') . ' WHERE id=?', [$eid])->fetch();
     if (!$ev) json_err('Udalosť neexistuje.', 404);
     if (!can_manage_attendance($eid)) json_err('Dochádzku tejto udalosti nemôžeš spravovať.', 403);
     return $ev;
@@ -34,10 +34,17 @@ function att_event_uids(array $ev): array
     return array_values(array_unique(array_filter([(int)current_user()['id'], (int)$ev['created_by']])));
 }
 
+/** Členovia družstva, pre ktoré udalosť je */
+function att_team_sql(array $ev): string
+{
+    $tid = (int)$ev['team_id'];
+    return $tid ? '(p.id IN (SELECT pe.person_id FROM ' . t('person_teams') . ' pe WHERE pe.team_id=' . $tid . ') OR p.user_id IN (SELECT te.user_id FROM ' . t('team_members') . ' te WHERE te.team_id=' . $tid . '))' : '0';
+}
+
 /** Rozsah členov, ktorých možno do dochádzky udalosti pridať */
 function att_event_scope(array $ev): string
 {
-    return attendance_all() ? '1' : person_scope_sql(att_event_uids($ev));
+    return attendance_all() ? '1' : '(' . person_scope_sql(att_event_uids($ev)) . ' OR ' . att_team_sql($ev) . ')';
 }
 
 /** Predchádzajúce udalosti rovnakého druhu a autora s vyplnenou dochádzkou (najnovšie prvé) */
@@ -75,9 +82,9 @@ function att_roster(array $ev): array
     $eid = (int)$ev['id'];
     $prev = att_previous($ev);
     $evTeams = '(SELECT at2.team_id FROM ' . t('attempts') . ' at2 WHERE at2.event_id=' . $eid . ')';
-    $inEv = '(p.id IN (SELECT pt2.person_id FROM ' . t('person_teams') . ' pt2 WHERE pt2.team_id IN ' . $evTeams . ') OR p.user_id IN (SELECT tm3.user_id FROM ' . t('team_members') . ' tm3 WHERE tm3.team_id IN ' . $evTeams . '))';
+    $inEv = '(p.id IN (SELECT pt2.person_id FROM ' . t('person_teams') . ' pt2 WHERE pt2.team_id IN ' . $evTeams . ') OR p.user_id IN (SELECT tm3.user_id FROM ' . t('team_members') . ' tm3 WHERE tm3.team_id IN ' . $evTeams . ') OR ' . att_team_sql($ev) . ')';
     $prevIn = $prev ? 'p.id IN (SELECT a3.person_id FROM ' . t('attendance') . ' a3 WHERE a3.event_id IN (' . implode(',', array_map('intval', array_column($prev, 'id'))) . '))' : '0';
-    $scope = person_scope_sql(att_event_uids($ev));
+    $scope = '(' . person_scope_sql(att_event_uids($ev)) . ' OR ' . att_team_sql($ev) . ')';
     $rows = q('SELECT p.id, (p.id IN (SELECT a2.person_id FROM ' . t('attendance') . ' a2 WHERE a2.event_id=' . $eid . ')) AS rec, (' . $inEv . ' OR ' . $prevIn . ') AS sug
         FROM ' . t('persons') . ' p WHERE p.id IN (SELECT a1.person_id FROM ' . t('attendance') . ' a1 WHERE a1.event_id=' . $eid . ')
         OR (p.active=1 AND (' . $scope . (attendance_all() ? ' OR ' . $inEv : '') . ')) ORDER BY rec DESC, sug DESC, p.name LIMIT 600')->fetchAll();
@@ -480,7 +487,9 @@ function attendance_api(string $action): void
             $tm = person_teams_map(array_column($list, 'id'));
             foreach ($list as &$x) $x['teams'] = implode(', ', array_column($tm[$x['id']] ?? [], 'name'));
             unset($x);
-            json_out(['ok' => true, 'data' => $list]);
+            // člen bez družstva by neverejné udalosti nevidel, preto sa družstvo ponúkne hneď pri párovaní
+            $def = event_default_team();
+            json_out(['ok' => true, 'data' => $list, 'team' => $def ? q('SELECT id, name FROM ' . t('teams') . ' WHERE id=?', [$def])->fetch() : null]);
 
         case 'account_state':
             // 0 = vrátiť medzi čakajúce, 1 = nový člen (vlastná karta), 2 = účet nie je člen
@@ -491,7 +500,8 @@ function attendance_api(string $action): void
             if (!in_array($st, [0, 1, 2], true)) json_err('Neplatný stav.');
             q('UPDATE ' . t('users') . ' SET member_state=? WHERE id=?', [$st, $acc['id']]);
             $pid = $st === 1 ? person_for_user((int)$acc['id']) : 0;
-            audit('update', 'users', (int)$acc['id'], null, null, null, 'Účet @' . $acc['username'] . ': ' . ['vrátený na spárovanie', 'nový člen', 'nie je člen'][$st]);
+            $team = person_first_team($pid, inp_int('team_id'));
+            audit('update', 'users', (int)$acc['id'], null, null, null, 'Účet @' . $acc['username'] . ': ' . ['vrátený na spárovanie', 'nový člen', 'nie je člen'][$st] . ($team !== '' ? ', družstvo ' . $team : ''));
             json_out(['ok' => true, 'id' => $pid]);
 
         case 'person_unlink':
@@ -516,6 +526,7 @@ function attendance_api(string $action): void
             need_admin();
             $like = dt_like_esc(mb_substr(trim(inp_str('q')), 0, 60));
             if (mb_strlen(trim(inp_str('q'))) < 2) json_out(['ok' => true, 'data' => []]);
+            if (inp_str('kind') === 'team') json_out(['ok' => true, 'data' => q('SELECT id, name, city AS sub FROM ' . t('teams') . ' WHERE active=1 AND (name COLLATE utf8mb4_general_ci LIKE ? OR city COLLATE utf8mb4_general_ci LIKE ?) ORDER BY name LIMIT 15', [$like, $like])->fetchAll()]);
             if (inp_str('kind') === 'free') json_out(['ok' => true, 'data' => q('SELECT p.id, p.name, COALESCE((SELECT GROUP_CONCAT(tt.name ORDER BY tt.name SEPARATOR ", ") FROM ' . t('person_teams') . ' pt JOIN ' . t('teams') . ' tt ON tt.id=pt.team_id WHERE pt.person_id=p.id), "bez družstva") AS sub
                 FROM ' . t('persons') . ' p WHERE p.user_id IS NULL AND p.name COLLATE utf8mb4_general_ci LIKE ? ORDER BY p.active DESC, p.name LIMIT 15', [$like])->fetchAll()]);
             json_out(['ok' => true, 'data' => inp_str('kind') === 'user'
@@ -544,6 +555,7 @@ function attendance_api(string $action): void
                     q('UPDATE ' . t('users') . ' SET name=? WHERE id=?', [$per['own_name'], $target]);
                     $msg .= ', účet premenovaný z „' . $acc['name'] . '“';
                 }
+                if (($team = person_first_team($pid, inp_int('team_id'))) !== '') $msg .= ', družstvo ' . $team;
             } else {
                 $into = person_row($target);
                 if (!$into || $target === $pid) json_err('Vyber iného člena.');

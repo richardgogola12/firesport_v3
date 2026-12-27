@@ -1077,6 +1077,7 @@
           if (f.type !== 'password') $i.val(v ?? '');
           if (f.required) $i.prop('required', true);
           $g.append($i);
+          if (f.hint) $g.append($('<div class="form-text">').text(f.hint));
         }
         $b.append($g);
       });

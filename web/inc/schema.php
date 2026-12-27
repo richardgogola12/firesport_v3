@@ -308,6 +308,13 @@ function schema_migrations(): array
             // párovanie s členom: 0 = nevyriešené, 1 = vyriešené (spárovaný / nový člen), 2 = účet nie je člen
             "ALTER TABLE " . t('users') . " ADD COLUMN member_state TINYINT NOT NULL DEFAULT 0 AFTER can_attendance",
         ],
+        15 => [
+            // pre ktoré družstvo udalosť je – jeho členovia ju vidia, aj keď nemá pokusy ani dochádzku
+            "ALTER TABLE " . t('events') . " ADD COLUMN team_id INT UNSIGNED NULL, ADD KEY k_team (team_id)",
+            // staršie udalosti s dochádzkou: družstvo, z ktorého je v nej najviac ľudí
+            "UPDATE " . t('events') . " e SET e.team_id=(SELECT pt.team_id FROM " . t('attendance') . " a JOIN " . t('person_teams') . " pt ON pt.person_id=a.person_id
+                WHERE a.event_id=e.id GROUP BY pt.team_id ORDER BY COUNT(*) DESC, pt.team_id LIMIT 1) WHERE e.team_id IS NULL",
+        ],
     ];
 }
 

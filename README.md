@@ -153,6 +153,8 @@ Overené na testovacej databáze s 1 750 udalosťami, 41 000 pokusmi, 2 100 dru�
 | `live.php?id=` | live tabuľka (predvolene 6×5), nastaviteľná, 18 farebných tém + vlastná; zoradenie v kategórii (predvolene štartové číslo / výsledný čas / verdikt), výrazné štartové číslo, veľkosť každého údaja zvlášť (záložka Veľkosti), spodný pás s voliteľnými položkami: na základni, nasleduje, posledný, najlepší zostrek |
 | `overlay.php?id=` | stream overlay pre OBS (priehľadný), parametre `pos=top`, `scale=120`, `chroma=1`, `show=base,last,next` |
 | `admin.php?e=` | číselníky (len admin), import XLS/XLSX; logo ligy sa nahrá v „Ligy“ (PNG/JPG/WebP) |
+| `navod.php` | obrázkový návod pre nového používateľa, menu Pomoc, pripravený na tlač na A4 |
+| `prirucka.php` | kompletná príručka vrátane administrátora, menu Pomoc, pripravená na tlač na A4 |
 | `cookies.php` | informácie o cookies |
 
 ## PWA
@@ -164,6 +166,9 @@ Web sa dá nainštalovať ako aplikácia (Android/Chrome: tlačidlo „Inštalov
 - V **Administrácia → Druhy udalostí** zaškrtni pri druhu (napr. Tréning) **Neverejné**. Udalosti tohto druhu sa nezobrazia verejne, nepočítajú sa do ligy ani do verejných štatistík.
 - V **Administrácia → Družstvá** tlačidlom 🔒 (Členovia) pridáš k družstvu používateľov. Jeden používateľ môže byť vo viacerých družstvách.
 - Členom družstva je účet pridaný v Administrácia → Družstvá alebo účet spárovaný s aktívnou kartou člena, ktorá je v družstve (v3.28).
+- Pri udalosti je pole **Pre družstvo** (`events.team_id`, v3.29). Členovia tohto družstva udalosť vidia, aj keď je neverejná a nemá pokusy ani dochádzku (brigáda, teambuilding, plánovaný tréning), a v dochádzke sa ponúknu ich mená.
+- Pole sa vypĺňa samo: družstvo z poslednej udalosti autora, inak jeho prvé vlastné. Bežný používateľ môže vybrať iba svoje družstvo. Starším udalostiam s dochádzkou ho doplní migrácia 15 podľa toho, odkiaľ je v dochádzke najviac ľudí; ostatným sa dá nastaviť cez **Hromadne upraviť**.
+- Pri párovaní účtu sa členovi bez družstva hneď ponúkne družstvo. Bez družstva by tieto udalosti nevidel.
 - Člen vidí aj neverejné udalosti, kde má sám zapísanú dochádzku, hoci družstvo neštartovalo (v3.28).
 - Člen vidí neverejné udalosti, na ktorých jeho družstvo štartovalo – iba pokusy svojich družstiev (výsledky, live, štatistiky družstva).
 - Všetko vidí administrátor, autor udalosti a jej zapisovatelia.
@@ -218,3 +223,9 @@ Dochádzka → **Import** (XLSX, XLS, ODS, CSV, vzor na stiahnutie). Povinné je
 - Neplatný telefón, e-mail či dátum sa vynechá a náhľad naň upozorní.
 - Hárok s dochádzkou (`inc/attendance_import.php`) spozná podľa stĺpcov „Dátum“ a „Udalosť“. Ostatné sú Druh, Miesto a jeden stĺpec na člena s hodnotou P, M, O alebo N. Stĺpce začínajúce „Kontrola“ a stĺpce so súčtami sa ignorujú.
 - Udalosť s rovnakým dátumom a názvom sa použije, inak sa založí. Zapísaná dochádzka sa neprepíše, takže súbor možno doplniť a nahrať znova. Nový druh udalosti sa založí ako neverejný so sledovaním dochádzky.
+
+## Menu, návod a príručka (v3.29)
+
+- Menu Administrácia je rozdelené do skupín v `admin_menu()` (`inc/layout.php`). Nový číselník z `entities()` sa zaradí sám.
+- Spoločné časti dokumentov sú v `inc/guide.php`, vzhľad a tlač v `assets/guide.css`. Pri zmene správania uprav aj text v `navod.php` a `prirucka.php`.
+- Obrázky `assets/guide/*.webp` sa robia automaticky z testovacej inštalácie s vymyslenými údajmi: prázdna databáza, `FS_GUIDE_SEED=1 php tools/guide/seed.php`, potom `node tools/guide/capture.js` (jeden obrázok: `capture.js harok`). Nikdy ich nerob z ostrej databázy, repozitár je verejný.

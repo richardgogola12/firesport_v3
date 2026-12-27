@@ -20,7 +20,9 @@ $qs = function (array $over = []) use ($id, $filter, $sort) {
     if ($p['sort'] === 'time') unset($p['sort']);
     return '?' . http_build_query($p);
 };
-page_header('Výsledky – ' . $ev['name1'], 'events');
+// neverejná akcia bez pokusov (brigáda, schôdza, plánovaný tréning) – namiesto prázdnej listiny iba informácie
+$plain = !$res['groups'] && !$res['non_competitive'] && event_is_private($id);
+page_header(($plain ? 'Udalosť – ' : 'Výsledky – ') . $ev['name1'], 'events');
 
 /** Pás „Najlepší zostrek“ nad tabuľkou kategórie (pri zhode viac držiteľov) */
 function best_shot_html(?array $b): void
@@ -76,12 +78,12 @@ $kick = h(date('j. n. Y', strtotime($ev['event_date']))) . ' · ' . h($ev['event
 $sub = h($ev['name1']) . ($ev['name2'] ? ' <span class="opacity-75">· ' . h($ev['name2']) . '</span>' : '') . ($hasLeague ? '<br><span class="ph-badge"><i class="bi bi-trophy-fill text-warning"></i> ' . h($ev['league_name'] . ' ' . $ev['season_year']) . '</span>' : '');
 $canEditRes = can_edit_event($id);
 $act = ($canEditRes ? '<a class="btn btn-fs" href="event.php?id=' . $id . '"><i class="bi bi-pencil-square"></i> Upraviť pokusy</a>' : '')
-    . '<button class="btn btn-fs" id="btnShare"><i class="bi bi-qr-code"></i> <span class="d-none d-sm-inline">Zdieľať / QR</span></button>'
+    . ($plain ? '' : '<button class="btn btn-fs" id="btnShare"><i class="bi bi-qr-code"></i> <span class="d-none d-sm-inline">Zdieľať / QR</span></button>'
     . '<button class="btn btn-outline-dark" id="btnPdf"><i class="bi bi-file-earmark-pdf"></i> <span class="d-none d-sm-inline">PDF</span></button>'
     . '<button class="btn btn-outline-dark" data-print><i class="bi bi-printer"></i> <span class="d-none d-sm-inline">Tlačiť</span></button>'
-    . '<div class="form-check form-switch align-self-center ms-1"><input class="form-check-input" type="checkbox" id="autoRef"><label class="form-check-label small" for="autoRef">Auto obnova</label></div>';
-page_hero('Výsledková listina', $sub, 'list-ol', $kick, '<div class="no-print d-flex gap-2 flex-wrap align-items-center">' . $act . '</div>');
-if (current_user() && !$canEditRes): ?>
+    . '<div class="form-check form-switch align-self-center ms-1"><input class="form-check-input" type="checkbox" id="autoRef"><label class="form-check-label small" for="autoRef">Auto obnova</label></div>');
+page_hero($plain ? 'Udalosť' : 'Výsledková listina', $sub, $plain ? 'calendar-event' : 'list-ol', $kick, '<div class="no-print d-flex gap-2 flex-wrap align-items-center">' . $act . '</div>');
+if (current_user() && !$canEditRes && !$plain): ?>
 <div class="alert alert-light border d-flex align-items-center gap-2 no-print small"><i class="bi bi-lock text-muted fs-5"></i>
   <div>Pokusy tejto udalosti nemôžeš upravovať. Upravovať ich môže iba autor udalosti, administrátor alebo zapisovateľ, ktorého autor pridal.</div></div>
 <?php endif; ?>
@@ -110,6 +112,9 @@ if ($baseRow): ?>
 </div>
 <?php endif; ?>
 
+<?php if ($plain): $info = array_filter(['Začiatok' => $ev['start_time'] ? substr((string)$ev['start_time'], 0, 5) : '', 'Miesto' => (string)$ev['place'], 'Usporiadateľ' => (string)$ev['organizer']]); ?>
+<?php if ($info): ?><div class="card shadow-sm mb-3"><div class="card-body d-flex flex-wrap gap-4"><?php foreach ($info as $k => $v): ?><div><div class="small text-muted"><?= h($k) ?></div><b><?= h($v) ?></b></div><?php endforeach; ?></div></div><?php endif; ?>
+<?php else: ?>
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3 no-print">
   <ul class="nav nav-pills me-auto">
     <li class="nav-item"><a class="nav-link <?= $filter === '' ? 'active' : '' ?>" href="<?= h($qs(['g' => ''])) ?>">Všetko</a></li>
@@ -135,6 +140,7 @@ if ($baseRow): ?>
   </div>
 <?php endforeach; ?>
 <?php if (!$res['groups']): ?><div class="alert alert-light">Zatiaľ žiadne súťažné pokusy.</div><?php endif; ?>
+<?php endif; ?>
 
 <?php if ($res['non_competitive'] && $filter === ''): ?>
   <div class="card shadow-sm mb-3 results-group">
@@ -144,7 +150,7 @@ if ($baseRow): ?>
     </div>
   </div>
 <?php endif; ?>
-<div class="small text-muted">Výsledný čas je väčší z časov <?= h(implode(' / ', array_column($tts, 'code'))) ?>. Pri rovnosti rozhoduje rýchlejší terč.</div>
+<?php if (!$plain): ?><div class="small text-muted">Výsledný čas je väčší z časov <?= h(implode(' / ', array_column($tts, 'code'))) ?>. Pri rovnosti rozhoduje rýchlejší terč.</div><?php endif; ?>
 <?php
 $shareJs = 'const SHARE = ' . json_encode([
     'url' => base_url() . '/results.php?id=' . $id . '&live=1',
