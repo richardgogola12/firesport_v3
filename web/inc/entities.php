@@ -119,6 +119,8 @@ function entities(): array
                 'name1' => ['label' => 'Názov 1', 'type' => 'text', 'required' => true],
                 'name2' => ['label' => 'Názov 2', 'type' => 'text'],
                 'event_type_id' => ['label' => 'Druh', 'type' => 'select', 'ref' => 'SELECT id, name AS text FROM ' . t('event_types') . ' ORDER BY sort_order, name'],
+                'team_id' => ['label' => 'Pre družstvo', 'type' => 'select', 'options_fn' => 'event_team_options', 'default_fn' => fn() => event_default_team() ?: null,
+                    'hint' => 'Členovia družstva udalosť uvidia, aj keď je neverejná a nemá pokusy. V dochádzke sa ponúknu ich mená.'],
                 'league_season_id' => ['label' => 'Ligový ročník', 'type' => 'select', 'ref' => 'SELECT ls.id, CONCAT(l.name, " ", ls.year) AS text FROM ' . t('league_seasons') . ' ls LEFT JOIN ' . t('leagues') . ' l ON l.id=ls.league_id ORDER BY ls.year DESC'],
                 'start_time' => ['label' => 'Začiatok', 'type' => 'time', 'list' => false],
                 'place' => ['label' => 'Miesto konania', 'type' => 'text'],
@@ -128,6 +130,11 @@ function entities(): array
             ],
             'before_save' => function (array &$data, ?int $id) {
                 if (!$id) $data['created_by'] = current_user()['id'] ?? null;
+                // cudzie družstvo smie ostať pri udalosti, ale nie byť nanovo vybrané
+                if (!empty($data['team_id']) && !in_array((int)$data['team_id'], array_map('intval', array_column(person_assignable_teams(), 'id')), true)
+                    && (!$id || (int)$data['team_id'] !== (int)q('SELECT team_id FROM ' . t('events') . ' WHERE id=?', [$id])->fetchColumn())) {
+                    throw new RuntimeException('Udalosť môžeš priradiť iba svojmu družstvu.');
+                }
             },
             'before_delete' => function (int $id) {
                 q('DELETE at FROM ' . t('attempt_times') . ' at JOIN ' . t('attempts') . ' a ON a.id=at.attempt_id WHERE a.event_id=?', [$id]);
@@ -168,6 +175,7 @@ function entity_can_row(array $e, int $id): bool
 function entity_options(array $field): array
 {
     if (isset($field['options'])) return $field['options'];
+    if (isset($field['options_fn'])) return $field['options_fn']();
     if (isset($field['ref'])) return q($field['ref'])->fetchAll();
     return [];
 }
@@ -340,6 +348,8 @@ function entity_rows_out(array $e, array $rows): array
         if (!empty($e['owned'])) {
             $r['_owner'] = $owners[$r['created_by']] ?? '';
             $r['_can_edit'] = $u && ($u['role'] === 'admin' || (int)$r['created_by'] === (int)$u['id']);
+            // interné zaradenie: cudzie družstvo sa bežnému používateľovi neprezradí
+            if ($e['name'] === 'events' && !$r['_can_edit'] && $r['team_id__label'] === '') $r['team_id'] = null;
             if ($e['name'] === 'events') $r['_can_attendance'] = isset($attOf[$r['id']]);
             if ($e['name'] === 'events') $r['_can_attempts'] = $r['_can_edit'] || ($u && isset($editorOf[(int)$r['id']]));
         }
@@ -356,7 +366,8 @@ function entity_save(array $e, ?int $id, array $input, bool $partial = false): i
         if (!array_key_exists($k, $input)) {
             if ($partial || $id) continue;
             if ($f['type'] === 'bool') { $data[$k] = 0; continue; }
-            if (array_key_exists('default', $f)) { $data[$k] = $f['default']; }
+            if (isset($f['default_fn'])) { $data[$k] = $f['default_fn'](); }
+            elseif (array_key_exists('default', $f)) { $data[$k] = $f['default']; }
             continue;
         }
         $v = entity_cast($f, $input[$k]);
@@ -409,7 +420,10 @@ function entity_delete(array $e, int $id): void
         try { q('DELETE FROM ' . t('remember_tokens') . ' WHERE user_id=?', [$id]); } catch (Throwable $ex) { }
         person_detach_user($id);
     }
-    if ($e['name'] === 'teams') q('DELETE FROM ' . t('person_teams') . ' WHERE team_id=?', [$id]);
+    if ($e['name'] === 'teams') {
+        q('DELETE FROM ' . t('person_teams') . ' WHERE team_id=?', [$id]);
+        q('UPDATE ' . t('events') . ' SET team_id=NULL WHERE team_id=?', [$id]);
+    }
     if ($e['name'] === 'users' || $e['name'] === 'teams') {
         try { q('DELETE FROM ' . t('team_members') . ' WHERE ' . ($e['name'] === 'users' ? 'user_id' : 'team_id') . '=?', [$id]); } catch (Throwable $ex) { }
     }
@@ -502,7 +516,7 @@ function entity_public(array $e): array
         if (($f['type'] ?? '') === 'text' && empty($f['maxlength'])) $f['maxlength'] = 160;
         $pf = ['name' => $k, 'maxlength' => $f['maxlength'] ?? null, 'label' => $f['label'], 'type' => $f['type'],
             'required' => !empty($f['required']), 'list' => $f['list'] ?? true,
-            'readonly' => !empty($f['readonly']), 'default' => $f['default'] ?? null];
+            'readonly' => !empty($f['readonly']), 'default' => isset($f['default_fn']) ? $f['default_fn']() : ($f['default'] ?? null), 'hint' => $f['hint'] ?? null];
         if ($f['type'] === 'select') $pf['options'] = entity_options($f);
         $fields[] = $pf;
     }
