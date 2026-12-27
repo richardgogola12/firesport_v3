@@ -202,6 +202,10 @@ Dochádzka → **Účty** (`inc/person_link.php`). Číslo pri „Dochádzka“ 
 - Pri párovaní možno účet premenovať na meno člena. Zoznamy ukazujú meno účtu.
 - Omyl sa dá zrušiť odpojením. Dochádzka ostane členovi, osobné údaje vidí iba admin alebo sa vymažú.
 
+### Duplicity a mazanie členov (v3.27, iba admin)
+
+Dochádzka → Členovia. **Nájsť duplicity** ukáže karty s rovnakým alebo podobným menom (iné poradie, preklep, iniciálka) a zlúči ich. Kôš zmaže jedného člena, **Hromadne zmazať** viacerých. S členom zanikne aj jeho dochádzka, účet ostane.
+
 ### Import členov a dochádzky (v3.25, iba admin)
 
 Dochádzka → **Import** (XLSX, XLS, ODS, CSV, vzor na stiahnutie). Povinné je iba meno. Logika je v `inc/person_import.php`.

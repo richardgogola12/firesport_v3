@@ -57,7 +57,7 @@ function inp_str(string $k, string $d = ''): string
 $readOnly = ['me', 'version', 'account_quick', 'results', 'live', 'overlay', 'league', 'events_public', 'wa_login_options',
     'entity_def', 'entity_list', 'lookups', 'attempts', 'event_editors', 'event_editor_candidates', 'event_history',
     'audit_list', 'team_attempts', 'team_members', 'team_member_candidates', 'db_backup_list', 'ui_state_get', 'teams_dupes', 'my_credentials', 'update_check', 'wa_reg_options',
-    'att_events', 'att_roster', 'att_candidates', 'att_team', 'att_managers', 'att_manager_candidates', 'att_matrix', 'persons_list', 'person_pick', 'accounts_list', 'account_suggest', 'person_photo', 'person_attendance'];
+    'att_events', 'att_roster', 'att_candidates', 'att_team', 'att_managers', 'att_manager_candidates', 'att_matrix', 'persons_list', 'persons_dupes', 'person_pick', 'accounts_list', 'account_suggest', 'person_photo', 'person_attendance'];
 $isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
 // všetko, čo niečo mení, musí prísť ako POST (inak by stačil podvrhnutý odkaz – CSRF)
 if (!in_array($action, $readOnly, true) && !$isPost) json_err('Táto akcia vyžaduje POST.', 405);
