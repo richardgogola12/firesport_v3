@@ -27,8 +27,35 @@ a { text-decoration: none; }
 .dropdown-menu { border-radius: 12px; padding: .4rem; }
 .dropdown-item { border-radius: 8px; padding: .45rem .75rem; }
 .dropdown-item:active { background: var(--fs); }
+/* Administrácia: položky v skupinách vedľa seba */
+.admin-menu { padding: .6rem; }
+.admin-menu .dropdown-header { padding: .35rem .75rem .25rem; font-weight: 700; color: var(--ink); }
+.admin-menu .dropdown-item { display: flex; align-items: center; white-space: normal; }
+.admin-menu .is-here { background: var(--fs-soft); color: var(--fs-dark); font-weight: 600; }
+.admin-menu.show { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem .25rem; }
+@media (min-width: 992px) {
+  .fs-navbar .container-xl { position: relative; }
+  .fs-navbar .nav-link { white-space: nowrap; }
+  .fs-navbar .admin-nav { position: static; }
+  .fs-navbar .admin-menu { left: auto; right: .75rem; }
+  .admin-menu.show { grid-template-columns: repeat(4, max-content); gap: 0 .5rem; }
+  .admin-menu .dropdown-item { white-space: nowrap; }
+}
+.fs-navbar .acct-name { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
+/* užší počítač: menu musí ostať v jednom riadku – bez ikon, pod 1200 px aj bez mena pri avatare (je v rozbalenom menu) */
+@media (min-width: 992px) and (max-width: 1399.98px) {
+  .fs-navbar .nav-link > .bi { display: none; }
+}
+@media (min-width: 992px) and (max-width: 1199.98px) {
+  .fs-navbar .acct-name { display: none; }
+  .fs-navbar .nav-link { padding-left: .55rem !important; padding-right: .55rem !important; font-size: .95rem; }
+}
 @media (max-width: 991.98px) {
   .fs-navbar .navbar-collapse { padding: .5rem 0 .25rem; }
+  /* dlhé rozbalené menu sa posúva samo, nie stránka pod ním */
+  .fs-navbar .navbar-collapse.show { max-height: calc(100vh - 64px); max-height: calc(100dvh - 64px); overflow-y: auto; overscroll-behavior: contain; }
+  .admin-menu .dropdown-item { padding: .55rem .5rem; font-size: .92rem; }
+  .admin-menu .dropdown-header { padding-left: .5rem; }
   /* v rozbalenom mobilnom menu sú podmenu biele karty s tmavým textom (čitateľné) */
   .fs-navbar .dropdown-menu { background: #fff; border: 0; border-radius: 14px; margin: .35rem 0 .5rem; box-shadow: 0 10px 30px rgba(0,0,0,.25) !important; }
   .fs-navbar .dropdown-item { color: #1e293b; }

@@ -23,6 +23,39 @@ function avatar_html(array $user, string $size = ''): string
     return '<span class="avatar' . ($size ? ' avatar-' . h($size) : '') . '" style="--av-h:' . $hue . '">' . h($ini) . '</span>';
 }
 
+/** Menu Administrácia: skupina => [[odkaz, ikona, názov], …]. Nový číselník bez skupiny sa zaradí medzi číselníky. */
+function admin_menu(): array
+{
+    $ent = [];
+    foreach (entities() as $k => $e) if ($e['access'] === 'admin') $ent[$k] = ['admin.php?e=' . $k, $e['icon'], $e['title']];
+    $take = function (array $keys) use (&$ent): array {
+        $out = [];
+        foreach ($keys as $k) if (isset($ent[$k])) { $out[] = $ent[$k]; unset($ent[$k]); }
+        return $out;
+    };
+    $people = $take(['users', 'teams']);
+    $people[] = ['teams_dupes.php', 'intersect', 'Duplicity družstiev'];
+    $league = $take(['leagues', 'league_seasons', 'league_points']);
+    $league[] = ['import_pdhl.php', 'file-earmark-arrow-up', 'Import histórie PDHL'];
+    return [
+        'Ľudia a družstvá' => $people,
+        'Liga' => $league,
+        'Číselníky' => array_merge($take(['event_types', 'flag_types', 'categ_types', 'sex_types', 'time_types']), array_values($ent)),
+        'Systém' => [
+            ['update.php', 'cloud-arrow-down', 'Aktualizácia'],
+            ['backup.php', 'database-down', 'Záloha databázy'],
+            ['audit.php', 'clock-history', 'História zmien'],
+        ],
+    ];
+}
+
+/** Je odkaz z menu Administrácia práve otvorená stránka? */
+function admin_menu_current(string $href): bool
+{
+    $page = basename($_SERVER['SCRIPT_NAME'] ?? '');
+    return $href === ($page === 'admin.php' ? 'admin.php?e=' . (is_string($_GET['e'] ?? null) ? $_GET['e'] : '') : $page);
+}
+
 function page_header(string $title, string $active = '', array $opts = []): void
 {
     $u = current_user();
@@ -81,29 +114,35 @@ function page_header(string $title, string $active = '', array $opts = []): void
         <?= is_attendance_manager() ? $nav('attendance', 'attendance.php', 'clipboard-check', 'Dochádzka', $u['role'] === 'admin' ? accounts_waiting_count() : 0) : '' ?>
         <?= $u ? $nav('member', 'member.php', 'person-lines-fill', 'Môj prehľad') : '' ?>
         <?php if ($u && $u['role'] === 'admin'): ?>
-        <li class="nav-item dropdown">
-          <a class="nav-link dropdown-toggle <?= $active === 'admin' ? 'active' : '' ?>" href="#" data-bs-toggle="dropdown"><i class="bi bi-gear"></i> Administrácia</a>
-          <ul class="dropdown-menu shadow border-0">
-            <?php foreach (entities() as $k => $e): if ($e['access'] !== 'admin') continue; ?>
-              <li><a class="dropdown-item" href="admin.php?e=<?= h($k) ?>"><i class="bi bi-<?= h($e['icon']) ?> me-2 text-fs"></i><?= h($e['title']) ?></a></li>
+        <li class="nav-item dropdown admin-nav">
+          <a class="nav-link dropdown-toggle <?= $active === 'admin' ? 'active' : '' ?>" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-gear"></i> Administrácia</a>
+          <div class="dropdown-menu shadow border-0 admin-menu">
+            <?php foreach (admin_menu() as $group => $items): ?>
+            <section>
+              <h6 class="dropdown-header"><?= h($group) ?></h6>
+              <?php foreach ($items as [$href, $icon, $label]): $on = $active === 'admin' && admin_menu_current($href); ?>
+              <a class="dropdown-item<?= $on ? ' is-here' : '' ?>" href="<?= h($href) ?>"<?= $on ? ' aria-current="page"' : '' ?>><i class="bi bi-<?= h($icon) ?> me-2 text-fs"></i><?= h($label) ?></a>
+              <?php endforeach; ?>
+            </section>
             <?php endforeach; ?>
-            <li><hr class="dropdown-divider"></li>
-            <li><a class="dropdown-item" href="audit.php"><i class="bi bi-clock-history me-2 text-fs"></i>História zmien</a></li>
-            <li><a class="dropdown-item" href="teams_dupes.php"><i class="bi bi-intersect me-2 text-fs"></i>Duplicity družstiev</a></li>
-            <li><a class="dropdown-item" href="import_pdhl.php"><i class="bi bi-file-earmark-arrow-up me-2 text-fs"></i>Import histórie PDHL</a></li>
-            <li><a class="dropdown-item" href="backup.php"><i class="bi bi-database-down me-2 text-fs"></i>Záloha databázy</a></li>
-            <li><a class="dropdown-item" href="update.php"><i class="bi bi-cloud-arrow-down me-2 text-fs"></i>Aktualizácia</a></li>
-          </ul>
+          </div>
         </li>
         <?php endif; ?>
       </ul>
       <ul class="navbar-nav align-items-lg-center">
-        <li class="nav-item d-none" id="pwaInstallItem"><a class="nav-link" href="#" id="btnInstall" title="Nainštalovať ako aplikáciu"><i class="bi bi-download"></i> <span>Inštalovať</span></a></li>
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle <?= $active === 'help' ? 'active' : '' ?>" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-question-circle"></i> Pomoc</a>
+          <ul class="dropdown-menu dropdown-menu-end shadow border-0">
+            <li><a class="dropdown-item" href="navod.php"><i class="bi bi-images me-2 text-fs"></i>Obrázkový návod</a></li>
+            <li><a class="dropdown-item" href="prirucka.php"><i class="bi bi-book me-2 text-fs"></i>Príručka</a></li>
+            <li class="d-none" id="pwaInstallItem"><a class="dropdown-item" href="#" id="btnInstall"><i class="bi bi-download me-2 text-fs"></i>Inštalovať ako aplikáciu</a></li>
+          </ul>
+        </li>
         <?php if ($u): ?>
           <li class="nav-item dropdown">
             <a class="nav-link dropdown-toggle d-flex align-items-center gap-2" href="#" data-bs-toggle="dropdown">
               <?= avatar_html($u, 'nav') ?>
-              <span><?= h($u['name'] ?: $u['username']) ?></span>
+              <span class="acct-name"><?= h($u['name'] ?: $u['username']) ?></span>
             </a>
             <ul class="dropdown-menu dropdown-menu-end shadow border-0 acct-menu" data-me-id="<?= (int)$u['id'] ?>" data-me-name="<?= h($u['name']) ?>" data-me-username="<?= h($u['username']) ?>" data-me-role="<?= h($u['role']) ?>">
               <li class="acct-head">
