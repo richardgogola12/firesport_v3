@@ -219,6 +219,7 @@ guide_start('prirucka', 'Kompletný popis systému pre členov, zapisovateľov a
         'Ligy, Ligové ročníky, Ligové bodovanie' => 'Nastavenie ligy, pozri kapitolu 8.', 'Import histórie PDHL' => 'Jednorazové nahratie starších ročníkov z Excelu.',
         'Druhy udalostí' => 'Verejnosť udalosti a sledovanie dochádzky, pozri kapitolu 2.', 'Verdikty, Kategórie, Pohlavie, Druhy časov' => 'Základné zoznamy pre súťaže. Bežne ich netreba meniť.',
         'Aktualizácia' => 'Stiahne novú verziu systému.', 'Záloha databázy' => 'Vytvorí a stiahne zálohu.', 'História zmien' => 'Kto, kedy a čo zmenil.',
+        'Úplný reštart' => 'Vymaže všetky údaje a systém začne odznova.',
     ] as $k => $v) echo '<tr><td>' . h($k) . '</td><td>' . h($v) . '</td></tr>'; ?>
   </table>
   <h3>Používatelia</h3>
@@ -226,6 +227,9 @@ guide_start('prirucka', 'Kompletný popis systému pre členov, zapisovateľov a
   <h3>Záloha</h3>
   <?php guide_fig('zaloha', 'Záloha databázy', ['Vytvorí zálohu, ktorú si potom stiahni do počítača. Na serveri sa uchováva posledných 20.']);
   guide_tip('Osobné údaje členov sú šifrované. Na ich obnovu treba aj súbor <code>var/person-key.php</code> zo servera. Skopíruj si ho a ulož mimo záloh databázy, inak sa údaje nedajú prečítať.', 'warn'); ?>
+  <h3>Úplný reštart</h3>
+  <p>Keď si systém iba skúšaš a chceš začať od začiatku, otvor <span class="path">Administrácia → Úplný reštart</span>, napíš potvrdzovacie slovo a svoje heslo. Vymažú sa všetky udalosti, družstvá, členovia, dochádzka, ligy aj ostatné účty. Ostane iba tvoj účet s rovnakým heslom.</p>
+  <?php guide_tip('Tesne pred reštartom sa sama urobí záloha, ktorú nájdeš v <span class="path">Administrácia → Záloha databázy</span>. Obnoviť sa dá iba celá, importom cez phpMyAdmin, a prepíše všetko, čo medzitým pribudlo.', 'warn'); ?>
   <h3>Aktualizácia</h3>
   <ol>
     <li>Sprav zálohu databázy.</li>

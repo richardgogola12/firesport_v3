@@ -70,6 +70,14 @@ Domovská stránka je vždy timeline. Prihlásený spravuje udalosti na `index.p
 - Každá zmena pokusov, udalostí a číselníkov sa zapisuje do histórie (kto, kedy, IP, čo sa zmenilo pred → po). Pri udalosti tlačidlo „História“, celková história: Administrácia → História zmien (`audit.php`).
 - Záloha databázy: Administrácia → Záloha databázy (`backup.php`) – všetky tabuľky s prefixom aplikácie do `var/backup/db-RRRRMMDD-HHMMSS.sql.gz` (mimo dosahu webu, uchováva sa 20 posledných). Automaticky cez cron: `php /cesta/k/web/backup.php` alebo URL `backup.php?key=<update.cron_key>`. Obnova: súbor rozbaliť a importovať (phpMyAdmin → Import).
 
+## Úplný reštart (v3.30)
+
+Administrácia → **Úplný reštart** (`reset.php`, API `system_reset`, logika `inc/reset.php`). Iba administrátor, vyžaduje slovo VYMAZAŤ a heslo.
+- Najprv záloha `db-…-restart.sql.gz`, ktorá sa prečíta späť a overí. Nepočíta sa do 20 posledných, takže ju ďalšie zálohy nevytlačia. Bez úplnej zálohy sa nič nezmaže.
+- Nové tabuľky vzniknú z migrácií vedľa starých a vymenia sa jedným príkazom `RENAME TABLE`. Chyba pred výmenou nechá pôvodné údaje bez zmeny.
+- Mažú sa iba tabuľky vymenované v `inc/schema.php`, nie všetko s podobným názvom.
+- Ostane účet administrátora, ktorý reštart spustil (heslo, odtlačky, zapamätané zariadenia), `config.local.php`, `var/person-key.php` a zálohy. Ostatní sa odhlásia.
+
 ## Import histórie PDHL (iba admin)
 
 Administrácia → **Import histórie PDHL** (`import_pdhl.php`). Nahrajú sa XLSX súbory (spolu alebo zvlášť): udalosti (Názov, Dátum, Miesto…) a výsledky (hárky „Výsledky kôl“ a „Konečné tabuľky“).

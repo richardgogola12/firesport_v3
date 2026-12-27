@@ -45,6 +45,7 @@ function admin_menu(): array
             ['update.php', 'cloud-arrow-down', 'Aktualizácia'],
             ['backup.php', 'database-down', 'Záloha databázy'],
             ['audit.php', 'clock-history', 'História zmien'],
+            ['reset.php', 'arrow-counterclockwise', 'Úplný reštart'],
         ],
     ];
 }

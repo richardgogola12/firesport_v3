@@ -545,7 +545,7 @@
   /* ---------- História zmien ---------- */
   FS.auditActions = { create: ['Pridanie', 'success', 'plus-circle'], update: ['Úprava', 'primary', 'pencil'], delete: ['Zmazanie', 'danger', 'trash'],
     reorder: ['Poradie', 'secondary', 'arrow-down-up'], base: ['Základňa', 'warning', 'geo-fill'], config: ['Nastavenie', 'info', 'sliders'],
-    editor_add: ['Zapisovateľ +', 'success', 'person-plus'], editor_remove: ['Zapisovateľ −', 'danger', 'person-dash'], backup: ['Záloha', 'dark', 'database'], export: ['Export', 'info', 'download'] };
+    editor_add: ['Zapisovateľ +', 'success', 'person-plus'], editor_remove: ['Zapisovateľ −', 'danger', 'person-dash'], backup: ['Záloha', 'dark', 'database'], reset: ['Úplný reštart', 'danger', 'arrow-counterclockwise'], export: ['Export', 'info', 'download'] };
   FS.auditBadge = (a) => { const x = FS.auditActions[a] || [a, 'secondary', 'dot']; return `<span class="badge rounded-pill text-bg-${x[1]}"><i class="bi bi-${x[2]}"></i> ${FS.esc(x[0])}</span>`; };
   FS.auditChanges = (json) => {
     let c; try { c = typeof json === 'string' ? JSON.parse(json || 'null') : json; } catch (e) { c = null; }
