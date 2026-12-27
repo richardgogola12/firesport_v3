@@ -900,6 +900,21 @@ try {
             require __DIR__ . '/inc/backup.php';
             json_out(['ok' => true, 'list' => db_backup_list()]);
 
+        case 'system_reset':
+            // úplný reštart: slovo na potvrdenie + heslo, potom overená záloha a prázdne tabuľky (inc/reset.php)
+            $u = need_admin();
+            require __DIR__ . '/inc/reset.php';
+            if (inp_str('confirm') !== RESET_WORD) json_err('Na potvrdenie napíš ' . RESET_WORD . '.');
+            if (rate_limited('reset', 20, 15, $u['username'], 6)) json_err('Príliš veľa neúspešných pokusov. Skús to znova o 15 minút.', 429);
+            if (!password_verify(inp_str('password'), (string)q('SELECT password_hash FROM ' . t('users') . ' WHERE id=?', [$u['id']])->fetchColumn())) {
+                rate_hit('reset', $u['username']);
+                usleep(700000);
+                json_err('Nesprávne heslo. Nič sa nezmazalo.', 403);
+            }
+            $r = system_reset((int)$u['id']);
+            audit('reset', 'database', null, null, null, null, 'Úplný reštart systému. Pôvodné údaje: ' . $r['backup']);
+            json_out(['ok' => true] + $r);
+
         /* ---------------- VEREJNÉ VÝSTUPY ---------------- */
         case 'events_public':
             [$vis] = event_visible_sql('e');

@@ -23,7 +23,7 @@ require_admin_page();
 if (isset($_GET['download'])) {
     $name = (string)$_GET['download'];
     $file = db_backup_dir() . '/' . $name;
-    if (!preg_match('/^db-\d{8}-\d{6}\.sql\.gz$/', $name) || !is_file($file)) { http_response_code(404); exit('Záloha neexistuje'); }
+    if (!preg_match('/^db-\d{8}-\d{6}(-restart)?\.sql\.gz$/', $name) || !is_file($file)) { http_response_code(404); exit('Záloha neexistuje'); }
     header('Content-Type: application/gzip');
     header('Content-Disposition: attachment; filename="firesport-' . $name . '"');
     header('Content-Length: ' . filesize($file));
@@ -33,7 +33,7 @@ if (isset($_GET['download'])) {
 }
 
 page_header('Záloha databázy', 'admin');
-page_hero('Záloha databázy', 'Kompletná záloha všetkých tabuliek aplikácie (SQL, gzip). Uchováva sa posledných 20 záloh.', 'database-down', 'Administrácia',
+page_hero('Záloha databázy', 'Kompletná záloha všetkých tabuliek aplikácie (SQL, gzip). Uchováva sa posledných 20 záloh a všetky zálohy pred úplným reštartom.', 'database-down', 'Administrácia',
     '<button class="btn btn-fs" id="btnBackup"><i class="bi bi-database-add"></i> Zálohovať teraz</button>');
 ?>
 <div class="card fs-card mb-3"><div class="card-body">
