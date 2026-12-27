@@ -885,7 +885,7 @@
     const $m = $(`<div class="modal fade" tabindex="-1"><div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down"><div class="modal-content">
       <div class="modal-header"><h5 class="modal-title"><i class="bi bi-person-lock text-fs me-2"></i>Členovia – <span></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body">
-        <div class="alert alert-light border small"><i class="bi bi-info-circle me-1"></i>Členovia vidia neverejné udalosti (napr. tréningy), na ktorých toto družstvo štartovalo – iba pokusy svojich družstiev. V dochádzke sa ponúkajú automaticky. Jeden používateľ môže byť členom viacerých družstiev.</div>
+        <div class="alert alert-light border small"><i class="bi bi-info-circle me-1"></i>Členovia vidia neverejné udalosti (napr. tréningy), na ktorých toto družstvo štartovalo – iba pokusy svojich družstiev. Kto je spárovaný v Dochádzka → Účty a jeho člen je v družstve, má prístup aj bez pridania sem. V dochádzke sa ponúkajú automaticky. Jeden používateľ môže byť členom viacerých družstiev.</div>
         <label class="form-label small fw-semibold">Pridať člena</label>
         <select class="form-select" data-add></select>
         <div class="form-text">Napíš aspoň 2 znaky mena, prihlasovacieho mena alebo e-mailu.</div>
