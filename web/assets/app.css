@@ -494,6 +494,7 @@ tr.dt-kb > :first-child { box-shadow: inset 3px 0 0 var(--fs), inset 0 0 0 9999p
 .att-bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .att-add { flex: 1 1 260px; min-width: 0; }
 .att-find { max-width: 220px; }
+.att-file { flex: 1 1 240px; max-width: 420px; }
 .att-row { display: flex; align-items: center; gap: .75rem; padding: .55rem .9rem; border-bottom: 1px solid #f0f2f6; }
 .att-row:last-child { border-bottom: 0; }
 .att-who { display: flex; align-items: center; gap: .7rem; flex: 1 1 auto; min-width: 0; color: var(--ink); }

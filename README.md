@@ -193,3 +193,14 @@ Zapisovateľ pokusov dochádzku nevidí, ani v histórii udalosti.
 - Foto server znovu vykreslí, takže sa odstráni EXIF aj poloha.
 - História zmien obsahuje iba názvy zmenených polí. Export sa do nej zapíše.
 - Zmazanie účtu vymaže osobné údaje a foto, dochádzka ostane pod menom.
+
+### Import členov a dochádzky (v3.25, iba admin)
+
+Dochádzka → **Import** (XLSX, XLS, ODS, CSV, vzor na stiahnutie). Povinné je iba meno. Logika je v `inc/person_import.php`.
+- Najprv je náhľad, zapíše sa až po potvrdení, všetko alebo nič.
+- Známy člen sa nezaloží druhýkrát (veľkosť písmen a diakritika nerozhodujú). Doplnia sa mu iba prázdne údaje a chýbajúce družstvá, nič sa neprepíše. Rovnaké meno s iným dátumom narodenia je iný človek.
+- Družstvo sa hľadá aj podľa obce („Imel“ = „DHZ Imeľ“). Neznáme sa založí iba so zapnutou voľbou.
+- S účtom sa karta prepojí iba podľa stĺpca „Prihlasovacie meno“, nikdy nie podľa e-mailu (ten pri registrácii nie je overený).
+- Neplatný telefón, e-mail či dátum sa vynechá a náhľad naň upozorní.
+- Hárok s dochádzkou (`inc/attendance_import.php`) spozná podľa stĺpcov „Dátum“ a „Udalosť“. Ostatné sú Druh, Miesto a jeden stĺpec na člena s hodnotou P, M, O alebo N. Stĺpce začínajúce „Kontrola“ a stĺpce so súčtami sa ignorujú.
+- Udalosť s rovnakým dátumom a názvom sa použije, inak sa založí. Zapísaná dochádzka sa neprepíše, takže súbor možno doplniť a nahrať znova. Nový druh udalosti sa založí ako neverejný so sledovaním dochádzky.

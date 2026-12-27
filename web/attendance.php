@@ -55,6 +55,7 @@ $cy = in_array((int)date('Y'), $years, true) ? (int)date('Y') : ($years[0] ?? 0)
 ob_start(); ?>
 <select class="form-select w-auto" id="hYear" aria-label="Rok"><option value="0">Všetky roky</option><?php foreach ($years as $y): ?><option value="<?= $y ?>" <?= $y === $cy ? 'selected' : '' ?>><?= $y ?></option><?php endforeach; ?></select>
 <select class="form-select w-auto" id="hType" aria-label="Druh udalosti"><option value="0">Všetky druhy</option><?php foreach ($types as $ty): ?><option value="<?= (int)$ty['id'] ?>"><?= h($ty['name']) ?></option><?php endforeach; ?></select>
+<?php if (is_admin()): ?><button class="btn btn-fs" id="hImport"><i class="bi bi-file-earmark-arrow-up"></i> Import</button><?php endif; ?>
 <?php page_hero('Dochádzka', 'Udalosti, členovia a účasť na jednom mieste', 'clipboard-check', 'Správa dochádzky', ob_get_clean());
 if (!$types): ?>
 <div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-1"></i>Dochádzka zatiaľ nie je zapnutá pri žiadnom druhu udalosti.<?php if (is_admin()): ?> Zapneš ju v <a href="admin.php?e=event_types">Administrácia → Druhy udalostí</a>, stĺpec „Sledovať dochádzku“.<?php endif; ?></div>
@@ -70,4 +71,4 @@ if (!$types): ?>
   <div class="tab-pane" id="tMatrix"><div class="d-flex flex-wrap gap-2 align-items-center mb-2"><div class="att-legend" id="mxLegend"></div><button class="btn btn-light btn-sm ms-auto" id="mxExport"><i class="bi bi-file-earmark-excel"></i> Excel</button></div><div id="attMatrix" class="att-matrix"></div></div>
 </div></div>
 <div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> Percento účasti = účasť a neskorý príchod zo všetkých zapísaných udalostí člena.</div>
-<?php page_footer(['attendance.js'], 'FSAtt.hub();');
+<?php page_footer(['attendance.js'], 'FSAtt.hub(' . json_encode(['teams' => is_admin() ? person_assignable_teams() : [], 'fields' => array_map(fn($f) => $f[0], PERSON_FIELDS)], $J) . ');');

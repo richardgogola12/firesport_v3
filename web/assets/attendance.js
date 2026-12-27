@@ -177,7 +177,135 @@ window.FSAtt = (function () {
   const date = (d, t) => t === 'display' || t === 'export' ? dfmt(d) : d;
   const pct = (d, t) => d === null || d === undefined ? '' : (t === 'display' ? `<b>${+d}</b> %` : +d);
 
-  function hub() {
+  /* ---------- import členov a dochádzky (iba admin) ---------- */
+  function importDialog(cfg, done) {
+    const key = (s) => norm(s).replace(/[^a-z0-9]+/g, '');
+    const cols = { name: 'Meno a priezvisko', teams: 'Družstvo', ...cfg.fields, username: 'Prihlasovacie meno' };
+    const alias = { meno: 'name', menoapriezvisko: 'name', menopriezvisko: 'name', priezviskoameno: 'name', clen: 'name', krstnemeno: 'first', priezvisko: 'last', druzstva: 'teams', dhz: 'teams', zbor: 'teams', narodeny: 'birth_date', datumnar: 'birth_date', mobil: 'phone', telefonnecislo: 'phone', mail: 'email', bydlisko: 'address', ucet: 'username', login: 'username', velkost: 'shirt', velkosttricka: 'shirt' };
+    Object.entries(cols).forEach(([k, l]) => { alias[key(l)] = k; });
+    const { $m, m } = modal('Import členov a dochádzky', `<p class="mb-2">Nahraj zoznam členov z Excelu alebo CSV. Povinné je iba meno. Súbor môže mať aj hárok s dochádzkou, kde je každá udalosť v riadku a každý člen v stĺpci. Najprv uvidíš náhľad, zapíše sa až po potvrdení.</p>
+      <div class="d-flex flex-wrap gap-2 mb-3"><input type="file" class="form-control att-file" accept=".xlsx,.xls,.csv,.ods" aria-label="Súbor so zoznamom členov"><button type="button" class="btn btn-light" id="imT"><i class="bi bi-file-earmark-excel"></i> Stiahnuť vzor</button></div>
+      <div class="row g-2 align-items-end mb-2"><div class="col-md-6"><label class="form-label" for="imTeam">Družstvo pre riadky, kde nie je vyplnené</label><select class="form-select" id="imTeam"><option value=""></option>${cfg.teams.map(t => `<option value="${+t.id}">${esc(t.text)}</option>`).join('')}</select></div>
+      <div class="col-md-6"><div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="imNew"><label class="form-check-label" for="imNew">Založiť družstvá, ktoré v systéme nie sú</label></div></div></div>
+      <div class="form-check form-switch mb-2 d-none" id="imTrackW"><input class="form-check-input" type="checkbox" id="imTrack" checked><label class="form-check-label" for="imTrack"></label></div><div id="imOut"></div>`,
+      '<button type="button" class="btn btn-light" data-bs-dismiss="modal">Zrušiť</button><button class="btn btn-fs" id="imGo" disabled>Importovať</button>');
+    $m.find('.modal-dialog').addClass('modal-xl modal-dialog-scrollable');
+    FS.select2($m.find('#imTeam'), { dropdownParent: $m, allowClear: true, placeholder: 'Bez družstva' });
+    let rows = [], att = null, warn = '', ignored = [], seq = 0;
+    const $o = $m.find('#imOut'), $go = $m.find('#imGo');
+    const args = (commit) => ({ rows, team_id: +$m.find('#imTeam').val() || 0, create_teams: $m.find('#imNew').is(':checked'), attendance: att, track: $m.find('#imTrack').is(':checked'), commit });
+    const more = (list) => list.length > 300 ? `<div class="small text-muted mt-1">Zobrazených je prvých 300 z ${list.length} riadkov, importujú sa všetky.</div>` : '';
+    const attHtml = (a) => {
+      const A = { new: ['success', 'Nová'], known: ['primary', 'Už existuje'], skip: ['warning', 'Preskočí sa'] }, c = a.counts;
+      const list = [...a.rows].sort((x, y) => (y.notes.length > 0) - (x.notes.length > 0) || x.line - y.line);
+      const box = (cls, s) => `<div class="alert alert-${cls} small py-2 mb-2">${s}</div>`, names = (l) => '<b>' + l.map(esc).join(', ') + '</b>';
+      return `<h6 class="mt-4">Dochádzka</h6><div class="d-flex flex-wrap gap-2 mb-2"><span class="badge text-bg-success">Nové udalosti: ${+c.new}</span><span class="badge text-bg-primary">Známe udalosti: ${+c.known}</span><span class="badge text-bg-warning">Preskočí sa: ${+c.skip}</span><span class="badge text-bg-dark">Nové záznamy účasti: ${+c.records}</span>${c.kept ? `<span class="badge text-bg-secondary">Už zapísané, nemenia sa: ${+c.kept}</span>` : ''}</div>`
+        + (c.public ? box('warning', `Druhy ${names(a.public_types)} sú verejné, preto ${+c.public} nových udalostí uvidí v kalendári aj verejnosť (iba udalosť, nie dochádzku). Ak to nechceš, najprv ich v Administrácii označ ako neverejné.`) : '')
+        + (a.new_types.length ? box('info', `Založia sa nové neverejné druhy udalostí: ${names(a.new_types)}`) : '')
+        + (a.bad_people.length ? box('warning', `Dochádzka sa vynechá pre nejednoznačné mená: ${names(a.bad_people)}`) : '')
+        + `<div class="table-responsive"><table class="table table-sm align-middle small mb-0"><thead><tr><th>Riadok</th><th>Dátum</th><th>Udalosť</th><th>Druh</th><th>Čo sa stane</th><th>Záznamy</th><th>Poznámka</th></tr></thead><tbody>${list.slice(0, 300).map(x => `<tr><td>${+x.line}</td><td class="text-nowrap">${esc(/^\d{4}-\d\d-\d\d$/.test(x.date) ? dfmt(x.date) : x.date)}</td><td class="fw-semibold">${esc(x.name)}</td><td>${esc(x.type)}</td><td><span class="badge text-bg-${A[x.action][0]}">${A[x.action][1]}</span></td><td>${+x.records}</td><td>${esc(x.notes.join(' '))}</td></tr>`).join('')}</tbody></table></div>` + more(list);
+    };
+    const preview = async () => {
+      $go.prop('disabled', true); if (!rows.length && !att) return;
+      const s = ++seq; let r;
+      try { r = await FS.api('person_import', args(false)); } catch (e) { if (s === seq) $o.html($('<div class="alert alert-danger"></div>').text(e.message)); return; }
+      if (s !== seq) return;
+      const A = { new: ['success', 'Nový'], update: ['primary', 'Doplní sa'], same: ['secondary', 'Bez zmeny'], skip: ['warning', 'Preskočí sa'] };
+      // riadky s upozornením navrchu, aby sa v dlhom zozname nestratili
+      const list = [...r.rows].sort((a, b) => (b.notes.length > 0) - (a.notes.length > 0) || a.line - b.line);
+      $o.html(`<div class="d-flex flex-wrap gap-2 mb-2">${Object.keys(A).map(k => `<span class="badge text-bg-${A[k][0]}">${A[k][1]}: ${+r.counts[k]}</span>`).join('')}</div>`
+        + (r.unknown_teams.length ? `<div class="alert alert-warning small py-2">${$m.find('#imNew').is(':checked') ? 'Založia sa družstvá' : 'Tieto družstvá v systéme nie sú, členovia sa pridajú bez nich'}: <b>${r.unknown_teams.map(esc).join(', ')}</b></div>` : '')
+        + (ignored.length ? `<div class="small text-muted mb-2">Nepoužité stĺpce: ${ignored.map(esc).join(', ')}</div>` : '')
+        + `<div class="table-responsive"><table class="table table-sm align-middle small mb-0"><thead><tr><th>Riadok</th><th>Meno</th><th>Družstvo</th><th>Čo sa stane</th><th>Poznámka</th></tr></thead><tbody>${list.slice(0, 300).map(x => `<tr><td>${+x.line}</td><td class="fw-semibold">${esc(x.name)}</td><td>${esc(x.teams.join(', '))}</td><td><span class="badge text-bg-${A[x.action][0]}">${A[x.action][1]}</span></td><td>${esc(x.notes.join(' '))}</td></tr>`).join('')}</tbody></table></div>`
+        + more(list) + (r.att ? attHtml(r.att) : ''));
+      if (warn) $o.prepend($('<div class="alert alert-warning small py-2"></div>').text(warn));
+      $m.find('#imTrackW').toggleClass('d-none', !(r.att && r.att.untracked.length)).find('label').text(r.att ? 'Zapnúť sledovanie dochádzky pri druhoch: ' + r.att.untracked.join(', ') : '');
+      const n = r.counts.new + r.counts.update + (r.att ? r.att.counts.new + r.att.counts.records : 0);
+      $go.prop('disabled', !n).text(n && !r.att ? 'Importovať (' + n + ')' : 'Importovať');
+    };
+    const ymd = (v) => { if (typeof v !== 'number') return String(v ?? '').trim(); const d = XLSX.SSF.parse_date_code(v); return d ? `${d.y}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}` : String(v); };
+    // prezývka v úvodzovkách za menom do mena nepatrí
+    const nick = (s) => String(s).replace(/\s*[„“”"][^„“”"]*[“”"]\s*$/, '').trim();
+    const evCols = { datum: 'date', udalost: 'name', nazovudalosti: 'name', druh: 'type', druhudalosti: 'type', typ: 'type', miesto: 'place' };
+    // stĺpce so súčtami a kontrolou nie sú mená
+    const sums = /^(kontrola.*|pritomni|meskali|ospravedlneni|nepritomni|zapisani|spolu|ucast|poznamka|cas|id)$/;
+    const readAtt = (s, h) => {
+      const map = s[h].map(x => evCols[key(x)] || null);
+      const who = s[h].map((x, i) => ({ i, n: nick(x) })).filter(x => x.n && !map[x.i] && !sums.test(key(x.n)));
+      if (!who.length) return null;
+      const events = s.slice(h + 1).map((r, i) => {
+        const o = { line: h + i + 2 };
+        map.forEach((k, j) => { if (k && !o[k]) o[k] = k === 'date' ? ymd(r[j]) : String(r[j] ?? '').trim(); });
+        return o.date || o.name ? Object.assign(o, { st: who.map(x => String(r[x.i] ?? '').trim()) }) : null;
+      }).filter(Boolean);
+      return events.length ? { people: who.map(x => x.n), events } : null;
+    };
+    const read = async (file) => {
+      await FS.loadScript('assets/vendor/xlsx.full.min.js');
+      const buf = await file.arrayBuffer();
+      let wb;
+      if (/\.csv$/i.test(file.name)) {
+        // slovenský Excel ukladá CSV vo windows-1250; hodnoty ostanú textom (0 na začiatku telefónu)
+        let t; try { t = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { t = new TextDecoder('windows-1250').decode(buf); }
+        wb = XLSX.read(t.replace(/^\uFEFF/, ''), { type: 'string', raw: true });
+      } else wb = XLSX.read(buf, { type: 'array' });
+      const sheets = wb.SheetNames.map(n => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '', raw: true, blankrows: true }));
+      att = null; warn = '';
+      for (const s of sheets) {
+        const h = s.slice(0, 10).findIndex(r => { const k = r.map(x => evCols[key(x)]); return k.includes('date') && k.includes('name'); });
+        if (h < 0) continue;
+        att = readAtt(s, h);
+        if (att) { warn = ''; break; }
+        warn = 'Hárok s udalosťami obsahuje iba súčty, nie mená, preto sa dochádzka nedá zapísať. Pre každého člena treba stĺpec s P, M, O alebo N.';
+      }
+      const head = (s) => s.slice(0, 10).findIndex(r => r.some(h => ['name', 'last'].includes(alias[key(h)])) && !r.some(h => evCols[key(h)] === 'date'));
+      const aoa = sheets.find(s => head(s) >= 0) || [], hi = head(aoa);
+      if (hi < 0 && att) return [];
+      if (hi < 0) throw new Error('V súbore chýba stĺpec „Meno a priezvisko“ (alebo „Meno“ a „Priezvisko“). Skús vzorový súbor.');
+      const map = aoa[hi].map(h => alias[key(h)] || null);
+      ignored = aoa[hi].filter((h, i) => String(h).trim() && !map[i]);
+      const cell = (k, v) => {
+        if (typeof v !== 'number') return String(v ?? '').trim();
+        if (k === 'birth_date' && v > 2100) return ymd(v);
+        const s = String(v);
+        // číslo uložené ako číslo príde o nulu alebo plus na začiatku
+        if (k === 'phone' || k === 'emergency_phone') return /^[1-9]\d{8}$/.test(s) ? '0' + s : /^42[01]\d{9}$/.test(s) ? '+' + s : s;
+        return s;
+      };
+      return aoa.slice(hi + 1).map((r, i) => {
+        const o = {}; map.forEach((k, j) => { if (k && !o[k]) o[k] = cell(k, r[j]); });
+        if (o.last !== undefined || o.first !== undefined) { o.name = [o.first || o.name, o.last].filter(Boolean).join(' '); delete o.first; delete o.last; }
+        if (o.name) o.name = nick(o.name);
+        return Object.values(o).some(Boolean) ? Object.assign(o, { line: hi + i + 2 }) : null;
+      }).filter(Boolean);
+    };
+    $m.on('change', 'input[type=file]', async function () {
+      rows = []; att = null; warn = ''; ignored = []; seq++; $m.find('#imTrackW').addClass('d-none'); $go.prop('disabled', true); $o.empty();
+      if (!this.files[0]) return;
+      try { rows = await read(this.files[0]); if (!rows.length && !att) throw new Error('V súbore nie sú žiadne mená.'); await preview(); }
+      catch (e) { rows = []; att = null; $o.html($('<div class="alert alert-danger"></div>').text(e.message)); }
+    });
+    $m.on('change', '#imTeam,#imNew', preview);
+    $m.on('click', '#imT', async () => {
+      try {
+        await FS.loadScript('assets/vendor/xlsx.full.min.js');
+        const ws = XLSX.utils.aoa_to_sheet([Object.values(cols)]); ws['!cols'] = Object.values(cols).map(c => ({ wch: Math.max(16, c.length + 2) }));
+        const help = XLSX.utils.aoa_to_sheet([['Stĺpec', 'Ako ho vyplniť'], [cols.name, 'Povinné. Napr. Jana Vzorová'], [cols.teams, 'Názov družstva. Viac družstiev oddeľ bodkočiarkou.'], [cols.birth_date, 'Napr. 12. 4. 2008'], [cols.phone, 'Napr. 0900 123 456'],
+          [cols.username, 'Iba ak už má účet. Účet uvidí túto kartu aj osobné údaje, preto ho skontroluj.'], ['Ostatné', 'Nepovinné.'], ['Hárok Dochádzka', 'Nepovinný. Každá udalosť je riadok. Za stĺpec Miesto napíš do hlavičky mená členov, každé do vlastného stĺpca.'],
+          ['Stav účasti', 'P = prítomný, M = meškal, O = ospravedlnený, N = neprítomný. Prázdna bunka = bez záznamu.']]); help['!cols'] = [{ wch: 28 }, { wch: 80 }];
+        const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Členovia'); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Dátum', 'Udalosť', 'Druh', 'Miesto']]), 'Dochádzka'); XLSX.utils.book_append_sheet(wb, help, 'Pomoc'); XLSX.writeFile(wb, 'vzor_import.xlsx');
+      } catch (e) { FS.err(e); }
+    });
+    $m.find('form').on('submit', async (e) => {
+      e.preventDefault(); if ($go.prop('disabled')) return;
+      $go.prop('disabled', true);
+      try { const r = await FS.api('person_import', args(true)); m.hide(); FS.toast(`Import hotový: noví ${r.counts.new}, doplnení ${r.counts.update}` + (r.att ? ` · udalosti ${r.att.counts.new}, záznamy ${r.att.counts.records}` : '')); done(r); }
+      catch (err) { FS.err(err); $go.prop('disabled', false); }
+    });
+    m.show();
+  }
+
+  function hub(cfg = {}) {
     const per = () => ({ year: $('#hYear').val(), type_id: $('#hType').val() });
     $('#mxLegend').html(legend());
     const E = table('#attEvents', 'att_events', per, [
@@ -223,6 +351,8 @@ window.FSAtt = (function () {
     });
     $('[data-bs-target="#tPeople"]').on('shown.bs.tab', () => { if (!P) people(); else P.columns.adjust(); });
     $('[data-bs-target="#tMatrix"]').on('shown.bs.tab', () => { if (!mx) matrix(); });
+    // po importe rovno ukáž členov
+    $('#hImport').on('click', () => importDialog(cfg, (r) => { if (r.att) { location.href = 'attendance.php'; return; } if (P) P.ajax.reload(); bootstrap.Tab.getOrCreateInstance($('[data-bs-target="#tPeople"]')[0]).show(); }));
     $('#hYear,#hType').on('change', () => { E.ajax.reload(); if (P) P.ajax.reload(); mx = null; if ($('#tMatrix').hasClass('active')) matrix(); });
   }
 

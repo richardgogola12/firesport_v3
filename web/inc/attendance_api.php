@@ -420,6 +420,18 @@ function attendance_api(string $action): void
             audit('delete', 'persons', $pid, null, ['meno' => $per['name']], null, 'Zmazaný člen: ' . $per['name']);
             json_out(['ok' => true]);
 
+        case 'person_import':
+            // hromadný import členov a dochádzky – bez commit iba náhľad, nič sa nezapíše
+            need_admin();
+            require_once __DIR__ . '/attendance_import.php';
+            $rows = is_array(inp('rows')) ? inp('rows') : [];
+            $commit = inp('commit') === true;
+            $r = is_array(inp('attendance'))
+                ? attendance_import($rows, inp_int('team_id'), inp('create_teams') === true, inp('attendance'), inp('track') === true, $commit)
+                : person_import($rows, inp_int('team_id'), inp('create_teams') === true, $commit);
+            unset($r['people']);
+            json_out(['ok' => true] + $r);
+
         case 'person_pick':
             // výber účtu alebo karty na prepojenie / zlúčenie
             need_admin();
