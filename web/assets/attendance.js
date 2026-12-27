@@ -349,6 +349,32 @@ window.FSAtt = (function () {
     upd(); m.show();
   }
 
+  async function dupesDialog(done) {
+    let r;
+    try { r = await FS.api('persons_dupes', {}, 'GET'); } catch (e) { FS.err(e); return; }
+    const card = (p, i, k, both) => `<label class="list-group-item d-flex align-items-center gap-2"><input class="form-check-input m-0" type="radio" name="dk${i}" value="${k}"${k === 'keep' ? ' checked' : ''}${both ? '' : ' disabled'}><span class="flex-grow-1"><b>${esc(p.name)}</b> <small class="text-muted">${esc([p.teams, p.username ? 'účet @' + p.username : 'bez účtu', p.active ? '' : 'neaktívny'].filter(Boolean).join(' · '))}</small></span><span class="badge text-bg-light">záznamy: ${+p.n}</span></label>`;
+    const { $m, m } = modal('Duplicitní členovia', r.data.length ? `<p class="small text-muted">Označ kartu, ktorá má ostať. Druhá sa do nej zlúči aj s dochádzkou, družstvami a chýbajúcimi údajmi. Karta s účtom ostáva vždy. Zlúčenie sa nedá vrátiť.</p>
+      ${r.data.map((d, i) => `<div class="border rounded-3 p-2 mb-3" data-pair="${i}"><div class="d-flex flex-wrap align-items-center gap-2 mb-2"><span class="badge text-bg-${d.same ? 'warning' : 'secondary'}">${d.same ? 'Rovnaké meno' : 'Podobné meno'}</span>${d.birth ? '<span class="badge text-bg-danger">Iný dátum narodenia, asi iný človek</span>' : ''}<button type="button" class="btn btn-sm btn-fs ms-auto" data-merge>Zlúčiť</button></div>
+        <div class="list-group">${card(d.keep, i, 'keep', !d.keep.username)}${card(d.drop, i, 'drop', !d.keep.username)}</div>${d.both ? `<div class="small text-muted mt-1">Spoločné udalosti: ${+d.both}. Platí tam záznam karty, ktorá ostane.</div>` : ''}</div>`).join('')}
+      ${r.total > r.data.length ? `<div class="small text-muted">Zobrazených je prvých ${r.data.length} z ${+r.total}.</div>` : ''}`
+      : '<div class="empty-state"><i class="bi bi-check2-circle"></i>Žiadne rovnaké ani podobné mená. Ak sa mená líšia úplne, zlúč ich na karte člena cez Ďalšie.</div>');
+    $m.find('.modal-dialog').addClass('modal-lg modal-dialog-scrollable');
+    // druhé kliknutie potvrdí, zmena výberu potvrdenie zruší
+    const reset = ($b) => $b.removeData('sure').text('Zlúčiť').removeClass('btn-danger').addClass('btn-fs');
+    $m.on('change', '[data-pair] input', function () { reset($(this).closest('[data-pair]').find('[data-merge]')); });
+    let changed = false;
+    $m.on('click', '[data-merge]', async function () {
+      const $b = $(this), $p = $b.closest('[data-pair]'), d = r.data[+$p.data('pair')];
+      if (!$b.data('sure')) { $b.data('sure', 1).text('Naozaj zlúčiť?').removeClass('btn-fs').addClass('btn-danger'); return; }
+      const [keep, drop] = $p.find('input:checked').val() === 'drop' ? [d.drop, d.keep] : [d.keep, d.drop];
+      $b.prop('disabled', true);
+      try { await FS.api('person_merge', { id: drop.id, target: keep.id }); changed = true; m.hide(); FS.toast('Zlúčené: ' + keep.name); dupesDialog(done); }
+      catch (err) { FS.err(err); $b.prop('disabled', false); reset($b); }
+    });
+    $m.on('hidden.bs.modal', () => { if (changed) done(); });
+    m.show();
+  }
+
   function accountsTable() {
     const S = { wait: ['warning', 'Čaká'], paired: ['success', 'Spárovaný'], none: ['secondary', 'Nie je člen'] };
     const T = table('#attAccounts', 'accounts_list', () => ({ state: $('#acState').val() }), [
@@ -382,9 +408,10 @@ window.FSAtt = (function () {
       { title: 'Účasť %', data: 'pct', className: 'text-center', render: pct, flt: { type: 'number' }, fsAgg: 'num' },
     ], 'Dochádzka – udalosti', [[1, 'desc']]);
     let P = null, mx = null;
+    const bulkRef = { sel: new Set() };
     const people = () => {
       P = table('#attPeople', 'persons_list', per, [
-        { title: 'Akcie', data: null, orderable: false, className: 'text-nowrap no-export dt-actions', render: (d, t, r) => `<a class="btn btn-sm btn-fs" href="member.php?id=${r.id}"><i class="bi bi-person-lines-fill"></i> Karta</a>` },
+        { title: 'Akcie', data: null, orderable: false, className: 'text-nowrap no-export dt-actions', render: (d, t, r) => (cfg.admin ? FS.bulkCheck(bulkRef, r) : '') + `<a class="btn btn-sm btn-fs" href="member.php?id=${r.id}"><i class="bi bi-person-lines-fill"></i> Karta</a>` + (cfg.admin ? ' <button class="btn btn-sm btn-light text-danger" data-del title="Zmazať člena" aria-label="Zmazať člena"><i class="bi bi-trash"></i></button>' : '') },
         { title: 'Meno', data: 'name', render: txt, className: 'fw-semibold', flt: { type: 'text' } },
         { title: 'Družstvá', data: 'teams', render: txt, flt: { type: 'text' } },
         { title: 'Bol(a)', data: 'inn', className: 'text-center', flt: { type: 'number' }, fsAgg: 'sum' },
@@ -394,6 +421,14 @@ window.FSAtt = (function () {
         { title: 'Má účet', data: 'account', className: 'text-center', render: (d, t) => t === 'export' ? (d ? 'áno' : 'nie') : t === 'display' ? (d ? '<i class="bi bi-check-circle-fill text-success"></i>' : '') : d, flt: { type: 'bool' } },
         { title: 'Aktívny', data: 'active', className: 'text-center', render: (d, t) => t === 'export' ? (d ? 'áno' : 'nie') : t === 'display' ? (d ? '<i class="bi bi-check-circle-fill text-success"></i>' : '<i class="bi bi-circle text-muted"></i>') : d, flt: { type: 'bool' } },
       ], 'Dochádzka – členovia', [[1, 'asc']]);
+      if (!cfg.admin) return;
+      const info = (r) => r.name + (r.teams ? ' · ' + r.teams : '') + (r.total ? ` · zapísané udalosti: ${r.total}` : '');
+      bulkRef.sel = FS.bulkDelete(P, { title: 'členovia', label: info, warn: 'S členom sa zmaže aj celá jeho dochádzka, osobné údaje a foto. Účet na prihlásenie ostane. Nedá sa to vrátiť.', remove: (ids) => FS.api('person_delete_bulk', { ids }), onDone: () => { mx = null; } }).sel;
+      $('#attPeople').on('click', '[data-del]', async function () {
+        const r = P.row($(this).closest('tr')).data();
+        if (!await FS.confirm(`Zmazať člena ${r.name} aj s celou jeho dochádzkou, osobnými údajmi a fotkou? Nedá sa to vrátiť. Ak je v zozname dvakrát, radšej ho zlúč.`)) return;
+        try { await FS.api('person_delete', { id: r.id }); bulkRef.sel.delete(String(r.id)); FS.toast('Člen je zmazaný'); mx = null; P.ajax.reload(null, false); } catch (err) { FS.err(err); }
+      });
     };
     const matrix = async () => {
       try { mx = await FS.api('att_matrix', per(), 'GET'); } catch (e) { FS.err(e); return; }
@@ -414,6 +449,7 @@ window.FSAtt = (function () {
       } catch (e) { FS.err(e); }
     });
     $('[data-bs-target="#tPeople"]').on('shown.bs.tab', () => { if (!P) people(); else P.columns.adjust(); });
+    $('#hDupes').on('click', () => dupesDialog(() => { mx = null; if (P) P.ajax.reload(null, false); }));
     let A = null;
     $('[data-bs-target="#tAccounts"]').on('shown.bs.tab', () => { if (!A) A = accountsTable(); else A.columns.adjust(); });
     $('[data-bs-target="#tMatrix"]').on('shown.bs.tab', () => { if (!mx) matrix(); });

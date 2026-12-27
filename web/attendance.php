@@ -68,7 +68,7 @@ if (!$types): ?>
 </ul>
 <div class="card fs-card"><div class="card-body p-2 p-md-3 tab-content">
   <div class="tab-pane show active" id="tEvents"><table id="attEvents" class="table table-sm table-hover align-middle w-100"></table></div>
-  <div class="tab-pane" id="tPeople"><table id="attPeople" class="table table-sm table-hover align-middle w-100"></table></div>
+  <div class="tab-pane" id="tPeople"><?php if (is_admin()): ?><div class="d-flex flex-wrap gap-2 align-items-center mb-2"><button class="btn btn-light btn-sm" id="hDupes"><i class="bi bi-intersect"></i> Nájsť duplicity</button><span class="small text-muted">Ten istý človek dvakrát? Zlúč ho, dochádzka sa spojí. Zmazaním sa dochádzka stratí.</span></div><?php endif; ?><table id="attPeople" class="table table-sm table-hover align-middle w-100"></table></div>
   <div class="tab-pane" id="tMatrix"><div class="d-flex flex-wrap gap-2 align-items-center mb-2"><div class="att-legend" id="mxLegend"></div><button class="btn btn-light btn-sm ms-auto" id="mxExport"><i class="bi bi-file-earmark-excel"></i> Excel</button></div><div id="attMatrix" class="att-matrix"></div></div>
   <?php if (is_admin()): ?><div class="tab-pane" id="tAccounts">
     <div class="d-flex flex-wrap gap-2 align-items-center mb-2"><select class="form-select w-auto" id="acState" aria-label="Stav účtov"><option value="wait">Čakajú na spárovanie</option><option value="paired">Spárované</option><option value="none">Nie sú členovia</option><option value="">Všetky účty</option></select>
@@ -76,4 +76,4 @@ if (!$types): ?>
     <table id="attAccounts" class="table table-sm table-hover align-middle w-100"></table></div><?php endif; ?>
 </div></div>
 <div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> Percento účasti = účasť a neskorý príchod zo všetkých zapísaných udalostí člena.</div>
-<?php page_footer(['attendance.js'], 'FSAtt.hub(' . json_encode(['teams' => is_admin() ? person_assignable_teams() : [], 'fields' => array_map(fn($f) => $f[0], PERSON_FIELDS)], $J) . ');');
+<?php page_footer(['attendance.js'], 'FSAtt.hub(' . json_encode(['admin' => is_admin(), 'teams' => is_admin() ? person_assignable_teams() : [], 'fields' => array_map(fn($f) => $f[0], PERSON_FIELDS)], $J) . ');');

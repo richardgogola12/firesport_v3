@@ -416,9 +416,32 @@ function attendance_api(string $action): void
             }
             $pdo->beginTransaction();
             person_remove($pid);
+            if ($per['user_id'] !== null) q('UPDATE ' . t('users') . ' SET member_state=0 WHERE id=?', [$per['user_id']]); // účet sa dá spárovať znova
             $pdo->commit();
             audit('delete', 'persons', $pid, null, ['meno' => $per['name']], null, 'Zmazaný člen: ' . $per['name']);
             json_out(['ok' => true]);
+
+        case 'person_delete_bulk':
+            // hromadné mazanie členov aj s dochádzkou – všetko alebo nič, každý člen do histórie
+            need_admin();
+            $ids = att_ids('ids', 5000);
+            if (!$ids) json_err('Nie je vybraný žiadny člen.');
+            $deleted = 0;
+            $pdo->beginTransaction();
+            foreach ($ids as $pid) {
+                if (!$per = person_row($pid)) continue;
+                person_remove($pid);
+                if ($per['user_id'] !== null) q('UPDATE ' . t('users') . ' SET member_state=0 WHERE id=?', [$per['user_id']]);
+                audit('delete', 'persons', $pid, null, ['meno' => $per['name']], null, 'Zmazaný člen (hromadne): ' . $per['name']);
+                $deleted++;
+            }
+            $pdo->commit();
+            json_out(['ok' => true, 'deleted' => $deleted, 'skipped' => count($ids) - $deleted]);
+
+        case 'persons_dupes':
+            need_admin();
+            require_once __DIR__ . '/person_link.php';
+            json_out(['ok' => true] + person_dupes());
 
         case 'person_import':
             // hromadný import členov a dochádzky – bez commit iba náhľad, nič sa nezapíše
