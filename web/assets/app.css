@@ -537,3 +537,7 @@ tr.dt-kb > :first-child { box-shadow: inset 3px 0 0 var(--fs), inset 0 0 0 9999p
   .att-find { max-width: none; flex: 1 1 140px; }
   .member-hero .ph-text { flex-basis: calc(100% - 120px); }
 }
+/* počet v menu neuberá miesto položkám */
+.fs-navbar .nav-link:has(.nav-count) { position: relative; }
+.nav-count { font-size: .65rem; }
+@media (min-width: 992px) { .fs-navbar .nav-count { position: absolute; top: -.1rem; right: -.35rem; } }

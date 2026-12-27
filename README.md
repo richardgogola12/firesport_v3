@@ -194,6 +194,14 @@ Zapisovateľ pokusov dochádzku nevidí, ani v histórii udalosti.
 - História zmien obsahuje iba názvy zmenených polí. Export sa do nej zapíše.
 - Zmazanie účtu vymaže osobné údaje a foto, dochádzka ostane pod menom.
 
+### Párovanie účtov s členmi (v3.26, iba admin)
+
+Dochádzka → **Účty** (`inc/person_link.php`). Číslo pri „Dochádzka“ v menu hovorí, koľko aktívnych účtov ešte nemá člena.
+- Návrh vychádza z mena, prihlasovacieho mena a začiatku e-mailu. Nikdy sa nespáruje sám, lebo meno si pri registrácii volí každý.
+- Účet možno spárovať, založiť ako nového člena alebo označiť, že nie je člen (`users.member_state`).
+- Pri párovaní možno účet premenovať na meno člena. Zoznamy ukazujú meno účtu.
+- Omyl sa dá zrušiť odpojením. Dochádzka ostane členovi, osobné údaje vidí iba admin alebo sa vymažú.
+
 ### Import členov a dochádzky (v3.25, iba admin)
 
 Dochádzka → **Import** (XLSX, XLS, ODS, CSV, vzor na stiahnutie). Povinné je iba meno. Logika je v `inc/person_import.php`.

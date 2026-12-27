@@ -262,6 +262,22 @@ function person_photo_store(int $id, string $photo, string $thumb): void
 
 /* ---------- členovia ---------- */
 
+/** SQL: účet nemá člena s dochádzkou ani družstvom (prázdna karta z „Môj prehľad“ sa neráta). $active = iba aktívne účty */
+function account_waiting_sql(string $a = 'u', bool $active = true): string
+{
+    return '(' . ($active ? $a . '.active=1 AND ' : '') . 'NOT EXISTS (SELECT 1 FROM ' . t('persons') . ' wp WHERE wp.user_id=' . $a . '.id AND (EXISTS (SELECT 1 FROM ' . t('attendance') . ' wa WHERE wa.person_id=wp.id)'
+        . ' OR EXISTS (SELECT 1 FROM ' . t('person_teams') . ' wt WHERE wt.person_id=wp.id))))';
+}
+
+/** Koľko účtov čaká na spárovanie s členom (číslo v menu administrátora) */
+function accounts_waiting_count(): int
+{
+    static $n = null;
+    if ($n !== null) return $n;
+    try { return $n = (int)q('SELECT COUNT(*) FROM ' . t('users') . ' u WHERE u.member_state=0 AND ' . account_waiting_sql())->fetchColumn(); }
+    catch (Throwable $e) { return $n = 0; }
+}
+
 /** Karta člena k používateľskému účtu (založí sa pri prvom použití) */
 function person_for_user(int $userId): int
 {

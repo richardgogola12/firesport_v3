@@ -305,6 +305,70 @@ window.FSAtt = (function () {
     m.show();
   }
 
+  /* ---------- párovanie účtov s členmi (iba admin) ---------- */
+  function unlinkDialog(id, name, account, done) {
+    const { $m, m } = modal('Odpojiť účet od člena', `<p>Člen <b>${esc(name)}</b> si ponechá celú dochádzku, účet <b>@${esc(account)}</b> k nej stratí prístup.</p>
+      <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="ulW"><label class="form-check-label" for="ulW">Vymazať aj osobné údaje a foto</label></div><div class="form-text">Zapni, ak ich vyplnil nesprávny človek. Nedá sa to vrátiť. Inak ich po odpojení uvidí iba administrátor.</div>`,
+      '<button type="button" class="btn btn-light" data-bs-dismiss="modal">Zrušiť</button><button class="btn btn-fs">Odpojiť</button>');
+    $m.find('form').on('submit', async (e) => {
+      e.preventDefault();
+      try { await FS.api('person_unlink', { id, wipe: $m.find('#ulW').is(':checked') }); m.hide(); FS.toast('Účet je odpojený'); done(); } catch (err) { FS.err(err); }
+    });
+    m.show();
+  }
+
+  async function pairDialog(u, done) {
+    let list;
+    try { list = (await FS.api('account_suggest', { user_id: u.id }, 'GET')).data; } catch (e) { FS.err(e); return; }
+    const { $m, m } = modal('Kto je tento účet?', `<div class="d-flex align-items-center gap-3 mb-3">${FS.accountAvatar(u)}<div class="lh-sm"><b>${esc(u.name)}</b><div class="small text-muted">@${esc(u.username)}${u.email ? ' · ' + esc(u.email) : ''}</div><div class="small text-muted">Registrácia ${dfmt(u.created)}</div></div></div>
+      ${list.length ? `<div class="form-label">Podobní členovia</div><div class="list-group mb-3">${list.map((p, i) => `<label class="list-group-item d-flex align-items-center gap-2"><input class="form-check-input m-0" type="radio" name="pp" value="${+p.id}" data-name="${esc(p.name)}"${i === 0 && p.score >= 60 && (!list[1] || list[1].score < p.score) ? ' checked' : ''}><span class="flex-grow-1"><b>${esc(p.name)}</b> <small class="text-muted">${esc(p.teams)}</small></span></label>`).join('')}</div>` : ''}
+      <label class="form-label" for="ppS">${list.length ? 'Alebo vyhľadaj iného člena' : 'Vyhľadaj člena'}</label><select class="form-select" id="ppS"><option></option></select>
+      <div class="form-check form-switch mt-3 d-none" id="ppRW"><input class="form-check-input" type="checkbox" id="ppR" checked><label class="form-check-label" for="ppR"></label></div>
+      <div class="alert alert-warning small py-2 mt-3 mb-0">Majiteľ účtu uvidí dochádzku aj osobné údaje člena. Meno si pri registrácii volí každý sám, preto si over, že je to naozaj ten človek.</div>`,
+      `<button type="button" class="btn btn-light" data-st="1">Je to nový člen</button>${u.state === 'none' ? '' : '<button type="button" class="btn btn-light" data-st="2">Nie je člen</button>'}<button class="btn btn-fs ms-auto" id="ppGo">Spárovať</button>`);
+    const $s = $m.find('#ppS'), $r = $m.find('[name=pp]');
+    let pick = null;
+    const upd = () => {
+      const c = $r.filter(':checked')[0], d = $s.val() ? $s.select2('data')[0] : null;
+      pick = d ? { id: +d.id, name: d.name } : c ? { id: +c.value, name: c.dataset.name } : null;
+      $m.find('#ppGo').prop('disabled', !pick);
+      $m.find('#ppRW').toggleClass('d-none', !pick || pick.name === u.name).find('label').text(pick ? `Premenovať účet „${u.name}“ na „${pick.name}“, aby bolo v dochádzke správne meno` : '');
+    };
+    ajaxSel($s, $m, 'Hľadať meno…', async (term) => (await FS.api('person_pick', { kind: 'free', q: term }, 'GET')).data.map(x => ({ id: x.id, name: x.name, text: `${x.name} (${x.sub})` })), { allowClear: true });
+    $s.on('select2:select select2:clear', (e) => { if (e.type === 'select2:select') $r.prop('checked', false); setTimeout(upd); });
+    $r.on('change', () => { $s.val(null).trigger('change'); upd(); });
+    $m.on('click', '[data-st]', async function () {
+      try { await FS.api('account_state', { user_id: u.id, state: +this.dataset.st }); m.hide(); FS.toast(this.dataset.st === '1' ? 'Účet má vlastnú kartu člena' : 'Účet je označený, že nie je člen'); done(); } catch (err) { FS.err(err); }
+    });
+    $m.find('form').on('submit', async (e) => {
+      e.preventDefault(); if (!pick) return;
+      $m.find('#ppGo').prop('disabled', true);
+      try { await FS.api('person_link', { id: pick.id, target: u.id, rename: pick.name !== u.name && $m.find('#ppR').is(':checked') }); m.hide(); FS.toast('Spárované: ' + pick.name); done(); }
+      catch (err) { FS.err(err); $m.find('#ppGo').prop('disabled', false); }
+    });
+    upd(); m.show();
+  }
+
+  function accountsTable() {
+    const S = { wait: ['warning', 'Čaká'], paired: ['success', 'Spárovaný'], none: ['secondary', 'Nie je člen'] };
+    const T = table('#attAccounts', 'accounts_list', () => ({ state: $('#acState').val() }), [
+      { title: 'Akcie', data: null, orderable: false, className: 'text-nowrap no-export dt-actions', render: (d, t, r) => r.state !== 'paired' ? '<button class="btn btn-sm btn-fs" data-pair><i class="bi bi-link-45deg"></i> Spárovať</button>'
+        : (r.person_id ? `<a class="btn btn-sm btn-light" href="member.php?id=${+r.person_id}"><i class="bi bi-person-lines-fill"></i> Karta</a> <button class="btn btn-sm btn-light text-danger" data-unpair title="Odpojiť" aria-label="Odpojiť"><i class="bi bi-x-lg"></i></button>` : '') },
+      { title: 'Meno účtu', data: 'name', render: txt, className: 'fw-semibold', flt: { type: 'text' } },
+      { title: 'Prihlasovacie meno', data: 'username', render: txt, flt: { type: 'text' } },
+      { title: 'E-mail', data: 'email', render: txt, flt: { type: 'text' } },
+      { title: 'Registrácia', data: 'created', render: date, flt: { type: 'date' } },
+      { title: 'Stav', data: 'state', orderable: false, render: (d, t) => t === 'display' ? `<span class="badge text-bg-${S[d][0]}">${S[d][1]}</span>` : S[d]?.[1] || '' },
+      { title: 'Člen', data: 'person', render: (d, t, r) => t === 'display' && r.suggest ? `<span class="text-muted">Možno</span> ${esc(r.suggest)}` : txt(d, t), flt: { type: 'text' } },
+    ], 'Účty a členovia', [[4, 'desc']]);
+    T.on('xhr.dt', (e, s, j) => { if (j) $('#acWait').text(+j.waiting).toggleClass('d-none', !j.waiting); });
+    const done = () => T.ajax.reload(null, false);
+    $('#attAccounts').on('click', '[data-pair]', function () { pairDialog(T.row($(this).closest('tr')).data(), done); });
+    $('#attAccounts').on('click', '[data-unpair]', function () { const r = T.row($(this).closest('tr')).data(); unlinkDialog(r.person_id, r.person, r.username, done); });
+    $('#acState').on('change', () => T.ajax.reload());
+    return T;
+  }
+
   function hub(cfg = {}) {
     const per = () => ({ year: $('#hYear').val(), type_id: $('#hType').val() });
     $('#mxLegend').html(legend());
@@ -350,6 +414,8 @@ window.FSAtt = (function () {
       } catch (e) { FS.err(e); }
     });
     $('[data-bs-target="#tPeople"]').on('shown.bs.tab', () => { if (!P) people(); else P.columns.adjust(); });
+    let A = null;
+    $('[data-bs-target="#tAccounts"]').on('shown.bs.tab', () => { if (!A) A = accountsTable(); else A.columns.adjust(); });
     $('[data-bs-target="#tMatrix"]').on('shown.bs.tab', () => { if (!mx) matrix(); });
     // po importe rovno ukáž členov
     $('#hImport').on('click', () => importDialog(cfg, (r) => { if (r.att) { location.href = 'attendance.php'; return; } if (P) P.ajax.reload(); bootstrap.Tab.getOrCreateInstance($('[data-bs-target="#tPeople"]')[0]).show(); }));
@@ -443,6 +509,7 @@ window.FSAtt = (function () {
       const a = this.dataset.do; if (!await FS.confirm(ask[a])) return;
       try { await FS.api('person_' + a, { id: cfg.id }); if (a === 'delete') location.href = 'attendance.php'; else location.reload(); } catch (err) { FS.err(err); }
     });
+    $('#mUnlink').on('click', () => unlinkDialog(cfg.id, cfg.name, cfg.account, () => location.reload()));
     $('[data-pick]').on('click', function () {
       const link = this.dataset.pick === 'link';
       const { $m, m } = modal(link ? 'Prepojiť s účtom' : 'Zlúčiť s iným členom', `<p class="small text-muted">${link ? 'Majiteľ účtu uvidí túto dochádzku aj osobné údaje. Skontroluj, že je to naozaj ten istý človek.' : 'Dochádzka oboch kariet sa spojí a jedna karta zanikne. Nedá sa to vrátiť.'}</p><select class="form-select" name="t"><option></option></select>`, '<button type="button" class="btn btn-light" data-bs-dismiss="modal">Zrušiť</button><button class="btn btn-fs">' + (link ? 'Prepojiť' : 'Zlúčiť') + '</button>');
