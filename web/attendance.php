@@ -64,11 +64,16 @@ if (!$types): ?>
   <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tEvents"><i class="bi bi-calendar-check"></i> Udalosti</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tPeople"><i class="bi bi-people"></i> Členovia</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tMatrix"><i class="bi bi-grid-3x3-gap"></i> Kto kedy bol</button></li>
+  <?php if (is_admin()): $wait = accounts_waiting_count(); ?><li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tAccounts"><i class="bi bi-link-45deg"></i> Účty <span class="badge rounded-pill text-bg-warning<?= $wait ? '' : ' d-none' ?>" id="acWait"><?= $wait ?></span></button></li><?php endif; ?>
 </ul>
 <div class="card fs-card"><div class="card-body p-2 p-md-3 tab-content">
   <div class="tab-pane show active" id="tEvents"><table id="attEvents" class="table table-sm table-hover align-middle w-100"></table></div>
   <div class="tab-pane" id="tPeople"><table id="attPeople" class="table table-sm table-hover align-middle w-100"></table></div>
   <div class="tab-pane" id="tMatrix"><div class="d-flex flex-wrap gap-2 align-items-center mb-2"><div class="att-legend" id="mxLegend"></div><button class="btn btn-light btn-sm ms-auto" id="mxExport"><i class="bi bi-file-earmark-excel"></i> Excel</button></div><div id="attMatrix" class="att-matrix"></div></div>
+  <?php if (is_admin()): ?><div class="tab-pane" id="tAccounts">
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-2"><select class="form-select w-auto" id="acState" aria-label="Stav účtov"><option value="wait">Čakajú na spárovanie</option><option value="paired">Spárované</option><option value="none">Nie sú členovia</option><option value="">Všetky účty</option></select>
+      <span class="small text-muted">Keď sa niekto zaregistruje, tu ho priradíš k členovi. Uvidí potom svoju dochádzku.</span></div>
+    <table id="attAccounts" class="table table-sm table-hover align-middle w-100"></table></div><?php endif; ?>
 </div></div>
 <div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> Percento účasti = účasť a neskorý príchod zo všetkých zapísaných udalostí člena.</div>
 <?php page_footer(['attendance.js'], 'FSAtt.hub(' . json_encode(['teams' => is_admin() ? person_assignable_teams() : [], 'fields' => array_map(fn($f) => $f[0], PERSON_FIELDS)], $J) . ');');

@@ -432,11 +432,66 @@ function attendance_api(string $action): void
             unset($r['people']);
             json_out(['ok' => true] + $r);
 
+        /* ---------- párovanie účtov s členmi ---------- */
+        case 'accounts_list':
+            need_admin();
+            require_once __DIR__ . '/person_link.php';
+            $rows = person_accounts(in_array(inp_str('state'), ['wait', 'paired', 'none'], true) ? inp_str('state') : '');
+            $r = dt_array($rows, ['name' => ['text' => fn($r) => $r['name']], 'username' => ['text' => fn($r) => $r['username']], 'email' => ['text' => fn($r) => $r['email']], 'person' => ['text' => fn($r) => $r['person']],
+                'created' => ['text' => fn($r) => $r['created'] . ' ' . date('j. n. Y', strtotime($r['created'])), 'sort' => fn($r) => $r['created'], 'range' => 'date', 'val' => fn($r) => $r['created']]], dt_request());
+            // návrhy iba pre zobrazené riadky
+            $s = person_suggest(array_slice(array_values(array_filter($r['data'], fn($x) => $x['state'] === 'wait')), 0, 200), 1);
+            foreach ($r['data'] as &$x) $x['suggest'] = ($s[$x['id']][0]['score'] ?? 0) >= 60 ? $s[$x['id']][0]['name'] : '';
+            unset($x);
+            json_out($r + ['waiting' => accounts_waiting_count()]);
+
+        case 'account_suggest':
+            need_admin();
+            require_once __DIR__ . '/person_link.php';
+            $acc = q('SELECT id, name, username, email FROM ' . t('users') . ' WHERE id=? AND active=1', [inp_int('user_id')])->fetch();
+            if (!$acc) json_err('Účet neexistuje.', 404);
+            $list = person_suggest([$acc], 5)[$acc['id']];
+            $tm = person_teams_map(array_column($list, 'id'));
+            foreach ($list as &$x) $x['teams'] = implode(', ', array_column($tm[$x['id']] ?? [], 'name'));
+            unset($x);
+            json_out(['ok' => true, 'data' => $list]);
+
+        case 'account_state':
+            // 0 = vrátiť medzi čakajúce, 1 = nový člen (vlastná karta), 2 = účet nie je člen
+            need_admin();
+            $st = inp_int('state', -1);
+            $acc = q('SELECT id, username FROM ' . t('users') . ' WHERE id=? AND active=1', [inp_int('user_id')])->fetch();
+            if (!$acc) json_err('Účet neexistuje.', 404);
+            if (!in_array($st, [0, 1, 2], true)) json_err('Neplatný stav.');
+            q('UPDATE ' . t('users') . ' SET member_state=? WHERE id=?', [$st, $acc['id']]);
+            $pid = $st === 1 ? person_for_user((int)$acc['id']) : 0;
+            audit('update', 'users', (int)$acc['id'], null, null, null, 'Účet @' . $acc['username'] . ': ' . ['vrátený na spárovanie', 'nový člen', 'nie je člen'][$st]);
+            json_out(['ok' => true, 'id' => $pid]);
+
+        case 'person_unlink':
+            // zrušenie omylom spravenej väzby: dochádzka ostane členovi, majiteľ účtu k nej stratí prístup
+            need_admin();
+            $per = att_need_person(inp_int('id'));
+            if ($per['user_id'] === null) json_err('Člen nemá prepojený účet.');
+            $pdo->beginTransaction();
+            // created_by sa zruší, aby údaje zadané majiteľom účtu neuvidel zakladateľ karty, iba administrátor
+            q('UPDATE ' . t('persons') . ' SET user_id=NULL, created_by=NULL WHERE id=?', [$per['id']]);
+            q('UPDATE ' . t('users') . ' SET member_state=0 WHERE id=?', [$per['user_id']]);
+            if (inp('wipe') === true) {
+                q('UPDATE ' . t('persons') . ' SET private_enc=NULL WHERE id=?', [$per['id']]);
+                q('DELETE FROM ' . t('person_photos') . ' WHERE person_id=?', [$per['id']]);
+            }
+            $pdo->commit();
+            audit('update', 'persons', (int)$per['id'], null, null, null, 'Člen ' . $per['own_name'] . ' odpojený od účtu @' . $per['username'] . (inp('wipe') === true ? ', osobné údaje vymazané' : ''));
+            json_out(['ok' => true, 'id' => (int)$per['id']]);
+
         case 'person_pick':
             // výber účtu alebo karty na prepojenie / zlúčenie
             need_admin();
             $like = dt_like_esc(mb_substr(trim(inp_str('q')), 0, 60));
             if (mb_strlen(trim(inp_str('q'))) < 2) json_out(['ok' => true, 'data' => []]);
+            if (inp_str('kind') === 'free') json_out(['ok' => true, 'data' => q('SELECT p.id, p.name, COALESCE((SELECT GROUP_CONCAT(tt.name ORDER BY tt.name SEPARATOR ", ") FROM ' . t('person_teams') . ' pt JOIN ' . t('teams') . ' tt ON tt.id=pt.team_id WHERE pt.person_id=p.id), "bez družstva") AS sub
+                FROM ' . t('persons') . ' p WHERE p.user_id IS NULL AND p.name COLLATE utf8mb4_general_ci LIKE ? ORDER BY p.active DESC, p.name LIMIT 15', [$like])->fetchAll()]);
             json_out(['ok' => true, 'data' => inp_str('kind') === 'user'
                 ? q('SELECT id, IF(name<>"", name, username) AS name, username AS sub FROM ' . t('users') . ' WHERE active=1 AND (name LIKE ? OR username LIKE ? OR email LIKE ?) ORDER BY name LIMIT 15', [$like, $like, $like])->fetchAll()
                 : q('SELECT p.id, COALESCE(NULLIF(u.name,""), p.name) AS name, IF(p.user_id IS NULL, "bez účtu", u.username) AS sub FROM ' . t('persons') . ' p LEFT JOIN ' . t('users') . ' u ON u.id=p.user_id WHERE p.id<>? AND COALESCE(NULLIF(u.name,""), p.name) LIKE ? ORDER BY name LIMIT 15', [inp_int('id'), $like])->fetchAll()]);
@@ -450,13 +505,19 @@ function attendance_api(string $action): void
             $pdo->beginTransaction();
             if ($action === 'person_link') {
                 if ($per['user_id'] !== null) json_err('Člen už má prepojený účet.');
-                $acc = q('SELECT id, username FROM ' . t('users') . ' WHERE id=? AND active=1', [$target])->fetch();
+                $acc = q('SELECT id, username, name FROM ' . t('users') . ' WHERE id=? AND active=1', [$target])->fetch();
                 if (!$acc) json_err('Účet neexistuje.', 404);
                 // ak už účet kartu má, zlúčia sa; pri rozdiele platí to, čo si zadal majiteľ účtu
                 $own = (int)q('SELECT id FROM ' . t('persons') . ' WHERE user_id=?', [$target])->fetchColumn();
                 if ($own) person_merge($own, $pid, true);
                 q('UPDATE ' . t('persons') . ' SET user_id=?, active=1 WHERE id=?', [$target, $pid]);
+                q('UPDATE ' . t('users') . ' SET member_state=1 WHERE id=?', [$target]);
                 $msg = 'Člen ' . $per['name'] . ' prepojený s účtom @' . $acc['username'];
+                // zoznamy ukazujú meno účtu, preto ho možno zjednotiť s menom člena
+                if (inp('rename') === true && $acc['name'] !== $per['own_name']) {
+                    q('UPDATE ' . t('users') . ' SET name=? WHERE id=?', [$per['own_name'], $target]);
+                    $msg .= ', účet premenovaný z „' . $acc['name'] . '“';
+                }
             } else {
                 $into = person_row($target);
                 if (!$into || $target === $pid) json_err('Vyber iného člena.');

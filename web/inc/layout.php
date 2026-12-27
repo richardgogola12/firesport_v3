@@ -31,9 +31,9 @@ function page_header(string $title, string $active = '', array $opts = []): void
     $bare = !empty($opts['bare']);
     $GLOBALS['__fs_bare'] = $bare;
 
-    $nav = function (string $key, string $href, string $icon, string $label) use ($active) {
+    $nav = function (string $key, string $href, string $icon, string $label, int $n = 0) use ($active) {
         $cls = $active === $key ? ' active' : '';
-        return '<li class="nav-item"><a class="nav-link' . $cls . '" href="' . h($href) . '"><i class="bi bi-' . h($icon) . '"></i> ' . h($label) . '</a></li>';
+        return '<li class="nav-item"><a class="nav-link' . $cls . '" href="' . h($href) . '"><i class="bi bi-' . h($icon) . '"></i> ' . h($label) . ($n ? ' <span class="badge rounded-pill text-bg-warning nav-count" title="Účty čakajúce na spárovanie s členom">' . $n . '</span>' : '') . '</a></li>';
     };
     ?>
 <!doctype html>
@@ -78,7 +78,7 @@ function page_header(string $title, string $active = '', array $opts = []): void
         <?= $nav('events', 'index.php', 'calendar-week', 'Udalosti') ?>
         <?= $nav('league', 'league.php', 'trophy', 'Liga') ?>
         <?= $nav('teams', 'team.php', 'bar-chart-line', 'Družstvá') ?>
-        <?= is_attendance_manager() ? $nav('attendance', 'attendance.php', 'clipboard-check', 'Dochádzka') : '' ?>
+        <?= is_attendance_manager() ? $nav('attendance', 'attendance.php', 'clipboard-check', 'Dochádzka', $u['role'] === 'admin' ? accounts_waiting_count() : 0) : '' ?>
         <?= $u ? $nav('member', 'member.php', 'person-lines-fill', 'Môj prehľad') : '' ?>
         <?php if ($u && $u['role'] === 'admin'): ?>
         <li class="nav-item dropdown">

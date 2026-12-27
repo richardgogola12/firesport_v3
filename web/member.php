@@ -91,7 +91,7 @@ page_header($self ? 'Môj prehľad' : $p['name'], $self ? 'member' : 'attendance
               <?php if ($hasPhoto): ?><li><button type="button" class="dropdown-item" data-do="photo_delete"><i class="bi bi-image me-2"></i>Odstrániť foto</button></li><?php endif; ?>
               <li><button type="button" class="dropdown-item" data-do="wipe"><i class="bi bi-eraser me-2"></i>Vymazať osobné údaje a foto</button></li>
               <?php if ($admin): ?>
-              <?php if (!$linked): ?><li><button type="button" class="dropdown-item" data-pick="link"><i class="bi bi-link-45deg me-2"></i>Prepojiť s účtom</button></li><?php endif; ?>
+              <?php if (!$linked): ?><li><button type="button" class="dropdown-item" data-pick="link"><i class="bi bi-link-45deg me-2"></i>Prepojiť s účtom</button></li><?php else: ?><li><button type="button" class="dropdown-item" id="mUnlink"><i class="bi bi-x-circle me-2"></i>Odpojiť od účtu @<?= h($p['username']) ?></button></li><?php endif; ?>
               <li><button type="button" class="dropdown-item" data-pick="merge"><i class="bi bi-intersect me-2"></i>Zlúčiť s iným členom</button></li>
               <?php endif; ?>
               <?php if ($admin || !$linked): ?><li><hr class="dropdown-divider"></li><li><button type="button" class="dropdown-item text-danger" data-do="delete"><i class="bi bi-trash me-2"></i>Zmazať člena</button></li><?php endif; ?>
@@ -108,4 +108,4 @@ page_header($self ? 'Môj prehľad' : $p['name'], $self ? 'member' : 'attendance
   <table id="mTable" class="table table-sm table-hover align-middle w-100"></table>
 </div></div>
 <?php if (!$full): ?><div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> Vidíš iba udalosti, ktorých dochádzku spravuješ. Osobné údaje člena vidí iba on a administrátor.</div><?php endif;
-page_footer(['attendance.js'], 'FSAtt.member(' . json_encode(['id' => $id, 'name' => $p['name'], 'year' => $year, 'full' => $full, 'months' => (object)$S['months']], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) . ');');
+page_footer(['attendance.js'], 'FSAtt.member(' . json_encode(['id' => $id, 'name' => $p['name'], 'year' => $year, 'full' => $full, 'account' => $admin ? $p['username'] : null, 'months' => (object)$S['months']], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) . ');');

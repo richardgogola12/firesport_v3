@@ -304,6 +304,10 @@ function schema_migrations(): array
         13 => [
             "ALTER TABLE " . t('users') . " ADD COLUMN can_attendance TINYINT(1) NOT NULL DEFAULT 0 AFTER role",
         ],
+        14 => [
+            // párovanie s členom: 0 = nevyriešené, 1 = vyriešené (spárovaný / nový člen), 2 = účet nie je člen
+            "ALTER TABLE " . t('users') . " ADD COLUMN member_state TINYINT NOT NULL DEFAULT 0 AFTER can_attendance",
+        ],
     ];
 }
 
