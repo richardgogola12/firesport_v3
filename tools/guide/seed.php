@@ -54,9 +54,9 @@ $cat = array_column(q('SELECT id, code FROM ' . t('categ_types'))->fetchAll(), '
 $tt = array_column(q('SELECT id, code FROM ' . t('time_types'))->fetchAll(), 'id', 'code');
 $flag = array_column(q('SELECT id, code FROM ' . t('flag_types'))->fetchAll(), 'id', 'code');
 
-$event = function (string $name, string $date, string $kind, string $place, bool $isLeague = false, string $name2 = '') use ($ins, $type, $season, $admin) {
+$event = function (string $name, string $date, string $kind, string $place, bool $isLeague = false, string $name2 = '') use ($ins, $type, $season, $admin, $home) {
     return $ins('events', ['name1' => $name, 'name2' => $name2, 'event_date' => $date, 'start_time' => $kind === 'Súťaž' ? '14:00' : '17:30', 'place' => $place, 'organizer' => $kind === 'Súťaž' ? 'DHZ ' . $place : '', 'entry_fee' => $kind === 'Súťaž' ? 20 : null,
-        'event_type_id' => $type[$kind], 'league_season_id' => $isLeague ? $season : null, 'created_by' => $admin]);
+        'event_type_id' => $type[$kind], 'league_season_id' => $isLeague ? $season : null, 'created_by' => $admin, 'team_id' => $home]);
 };
 $run = function (int $ev, array $list, string $s, bool $isLeague, int $order, int $pending = 0) use ($ins, $sex, $cat, $tt, $flag, $admin) {
     $n = count($list);
@@ -99,7 +99,12 @@ $attend($event('Splav a opekačka', "$y-08-29", 'Teambuilding', 'Zlatá Osada'))
 // dnešná súťaž, ktorá práve beží (základňa, live)
 $ev = $event('Zimný pohár', date('Y-m-d'), 'Súťaž', 'Horná Lúka', false, 'Ukážková súťaž');
 $run($ev, array_slice(array_unique(array_merge([$teams['Vŕbová'], $teams['Medvedie'], $teams['Kamenný Brod']], $all)), 0, 10), 'M', false, 0, 4);
+$cup = $ev;
 // udalosti bez pokusov, zatiaľ bez dochádzky
 $event('Vianočná brigáda', date('Y-m-d', strtotime('-1 day')), 'Brigáda', 'Horná Lúka');
 $event('Novoročný teambuilding', date('Y-m-d', strtotime('+3 days')), 'Teambuilding', 'Studnička');
+// ukážka histórie zmien
+foreach ([['create', 'events', 'Udalosti: Novoročný teambuilding', null], ['create', 'events', 'Udalosti: Zimný pohár', null], ['create', 'attempt', 'Hromadne pridané pokusy: 10', null],
+    ['update', 'attempt', 'Pokus: DHZ Medvedie', [['LP' => null, 'PP' => null], ['LP' => 13.73, 'PP' => 13.77]]], ['update', 'events', 'Udalosti: Zimný pohár', [['Miesto konania' => 'Vŕbová'], ['Miesto konania' => 'Horná Lúka']]]] as $i => [$a, $e, $sum, $ch])
+    $ins('audit_log', ['created_at' => date('Y-m-d H:i:s', time() - 3600 + $i * 400), 'user_id' => $admin, 'user_name' => 'Peter Hudák', 'ip' => '192.0.2.10', 'action' => $a, 'entity' => $e, 'event_id' => $i ? $cup : null, 'summary' => $sum, 'changes' => null]);
 echo "Hotovo\n";

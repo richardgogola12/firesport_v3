@@ -1,0 +1,144 @@
+/* Obrázkový návod a príručka: na obrazovke papier, v tlači dokument A4 */
+.guide { --blue: #0b4f9e; max-width: 900px; margin: 0 auto; background: #fff; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; color: #1e293b; font-size: 1rem; line-height: 1.6; }
+.guide h2 { font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; color: var(--ink); margin: 0 0 1rem; line-height: 1.2; }
+.guide h3 { font-size: 1.15rem; font-weight: 700; color: var(--ink); margin: 1.6rem 0 .5rem; }
+.guide p { margin: 0 0 .8rem; max-width: 74ch; }
+.guide ul, .guide ol { margin: 0 0 1rem; }
+.guide li { margin-bottom: .25rem; }
+
+/* titulná strana */
+.g-cover { background: #a51616; color: #fff; padding: 2rem 2.5rem; display: grid; gap: 1.25rem; }
+.g-cover-brand { display: flex; align-items: center; gap: .6rem; font-weight: 700; font-size: 1.15rem; }
+.g-art { width: 100%; max-width: 560px; justify-self: center; }
+.g-cover-title { font-size: clamp(2.2rem, 7vw, 3.6rem); font-weight: 800; letter-spacing: -.035em; line-height: 1.05; }
+.guide .g-cover p { font-size: 1.15rem; margin: .6rem 0 0; max-width: 34ch; }
+.g-cover-foot { font-size: .85rem; opacity: .9; }
+
+/* obsah */
+.g-toc { padding: 2rem 2.5rem; background: #f8fafc; border-bottom: 1px solid var(--line); }
+.g-toc ol { columns: 2; column-gap: 2rem; padding-left: 1.6rem; margin: 0; }
+.g-toc li { padding: .15rem 0; break-inside: avoid; }
+.g-toc li::marker { font-weight: 700; color: var(--fs); }
+.g-toc a { color: var(--ink); font-weight: 500; }
+.g-toc a:hover { color: var(--fs); text-decoration: underline; }
+.g-toc ol.plain { list-style: none; padding: 0; columns: 1; }
+
+.g-chapter { padding: 2.25rem 2.5rem; border-top: 1px solid var(--line); scroll-margin-top: 70px; }
+.g-chapter > h2 { display: flex; align-items: baseline; gap: .7rem; }
+.g-chapter > h2 .no { color: var(--fs); }
+
+/* obrázky a modré čísla */
+.guide img { max-width: 100%; height: auto; border: 1px solid #d5dbe5; border-radius: 10px; display: block; }
+.g-fig { margin: 1.2rem 0 1.5rem; }
+.g-fig figcaption { font-size: .92rem; margin-top: .6rem; }
+.g-fig figcaption > b { display: block; color: #475569; font-weight: 600; }
+.g-fig.mid img { max-width: 480px; }
+.g-legend { list-style: none; counter-reset: g; padding: 0; margin: .5rem 0 0 !important; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .3rem 1.25rem; }
+.g-legend li { counter-increment: g; display: flex; gap: .55rem; margin: 0; }
+.g-legend li::before { content: counter(g); flex: 0 0 1.45rem; height: 1.45rem; margin-top: .08rem; border-radius: 50%; background: var(--blue); color: #fff; font-weight: 700; font-size: .82rem; display: grid; place-items: center; }
+.g-fig.side { display: grid; grid-template-columns: minmax(0, 300px) 1fr; gap: 1.5rem; align-items: start; }
+.g-fig.side figcaption { margin: 0; }
+.g-fig.side .g-legend { grid-template-columns: 1fr; gap: .6rem; margin-top: .8rem !important; }
+.g-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: start; }
+.g-pair .g-legend { grid-template-columns: 1fr; }
+
+/* kroky návodu spája „hadica“ */
+.g-step { position: relative; display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); gap: 1.1rem; padding-bottom: 2.4rem; }
+.g-step::before { content: ""; position: absolute; left: 1.35rem; top: 1rem; bottom: -1rem; width: .5rem; background: #f0b429; }
+.g-step:last-of-type::before { bottom: auto; height: 1rem; }
+.g-num { position: relative; width: 3.2rem; height: 3.2rem; border-radius: 50%; background: #fff; border: .55rem solid var(--fs); color: var(--ink); font-weight: 800; font-size: 1.15rem; display: grid; place-items: center; line-height: 1; }
+.g-step h3 { margin: .55rem 0 .5rem; font-size: 1.3rem; letter-spacing: -.01em; }
+.g-shot { margin-top: 1rem; }
+.g-step.phone .g-step-body { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 1.75rem; align-items: start; }
+.g-step.phone .g-shot { margin-top: .3rem; }
+.g-step.phone .g-legend { grid-template-columns: 1fr; gap: .6rem; margin-top: 1rem !important; }
+.g-step.phone img { border-radius: 18px; border: 5px solid #1e293b; }
+.g-step.phone.form .g-step-body { grid-template-columns: minmax(0, 1fr) minmax(0, 340px); }
+.g-step.form img { border: 1px solid #d5dbe5; border-radius: 10px; }
+
+.g-tip { display: flex; gap: .8rem; padding: .8rem 1rem; border-left: 5px solid #f0b429; background: #fff9e8; margin: 1rem 0 1.2rem; }
+.g-tip i { color: #b7791f; margin-top: .1rem; }
+.g-tip.warn { border-color: var(--fs); background: var(--fs-soft); }
+.g-tip.warn i { color: var(--fs); }
+.g-table { width: 100%; border-collapse: collapse; margin: .5rem 0 1.3rem; font-size: .94rem; }
+.g-table th { text-align: left; background: #f1f4f8; color: var(--ink); }
+.g-table th, .g-table td { padding: .5rem .7rem; border-bottom: 1px solid #dde3ec; vertical-align: top; }
+.g-table td:first-child { font-weight: 600; color: var(--ink); }
+.g-table .yes { color: #15803d; font-weight: 700; } .g-table .no { color: #94a3b8; }
+.g-scroll { overflow-x: auto; }
+.path { font-weight: 600; color: var(--ink); }
+
+/* schémy */
+.g-flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.6rem; margin: 1.2rem 0 1.5rem; padding: 0 !important; list-style: none; }
+.g-flow li { position: relative; border: 2px solid #1e293b; border-radius: 10px; padding: .8rem .85rem; margin: 0; font-size: .9rem; line-height: 1.45; }
+.g-flow li b { display: block; font-size: 1rem; color: var(--ink); }
+.g-flow li i { font-size: 1.5rem; color: var(--fs); display: block; line-height: 1; margin-bottom: .45rem; }
+.g-flow li:not(:last-child)::after { content: ""; position: absolute; left: calc(100% + 2px); top: 50%; width: 1.6rem; height: .4rem; margin-top: -.2rem; background: #f0b429; }
+.g-calc { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; margin: 1rem 0 1.3rem; font-variant-numeric: tabular-nums; }
+.g-calc > div { border: 2px solid #cbd5e1; border-radius: 10px; padding: .5rem 1rem; text-align: center; font-size: .85rem; }
+.g-calc > div b { display: block; font-size: 1.6rem; line-height: 1.2; color: var(--ink); }
+.g-calc > div.res { background: var(--fs); border-color: var(--fs); color: #fff; }
+.g-calc > div.res b { color: #fff; }
+.g-calc > span { font-weight: 600; color: #475569; }
+
+@media screen and (max-width: 767.98px) {
+  .g-cover, .g-toc, .g-chapter { padding: 1.4rem 1.1rem; }
+  .g-toc ol { columns: 1; }
+  .g-fig.side, .g-pair, .g-step.phone .g-step-body, .g-step.phone.form .g-step-body { grid-template-columns: minmax(0, 1fr); }
+  .g-fig.side img, .g-pair img, .g-step.phone img { max-width: 270px; }
+  .g-step { grid-template-columns: 2.4rem minmax(0, 1fr); gap: .8rem; }
+  .g-num { width: 2.4rem; height: 2.4rem; border-width: .35rem; font-size: 1rem; }
+  .g-step::before { left: .95rem; }
+  .g-step h3 { margin-top: .2rem; }
+  .g-flow { grid-template-columns: 1fr; }
+  .g-flow li:not(:last-child)::after { left: 50%; top: calc(100% + 2px); width: .4rem; height: 1.6rem; margin: 0 0 0 -.2rem; }
+}
+
+/* ---------- tlač ---------- */
+@page { size: A4; margin: 20mm 16mm 18mm; @bottom-left { font: 8pt system-ui, sans-serif; color: #64748b; } @bottom-right { content: counter(page); font: 700 9pt system-ui, sans-serif; color: #1e293b; } @top-right { font: 8pt system-ui, sans-serif; color: #64748b; } }
+@page cover { @bottom-left { content: none; } @bottom-right { content: none; } @top-right { content: none; } }
+@media print {
+  html { font-size: 10.5pt; }
+  body, body main.flex-grow-1, .container-xl { display: block !important; padding: 0 !important; margin: 0 !important; max-width: none !important; min-height: 0 !important; background: #fff; }
+  .guide { max-width: none; border: 0; border-radius: 0; overflow: visible; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .g-cover { page: cover; box-sizing: border-box; height: 252mm; padding: 16mm 14mm; border-radius: 4mm; grid-template-rows: auto 1fr auto auto; gap: 12mm; break-after: page; }
+  .g-cover-brand { font-size: 16pt; }
+  .g-art { max-width: none; align-self: center; }
+  .g-cover-title { font-size: 46pt; }
+  .guide .g-cover p { font-size: 15pt; }
+  .g-toc { background: none; border: 0; padding: 0; break-after: page; }
+  .guide-navod .g-toc { display: none; }
+  .g-toc ol { columns: 1; font-size: 12pt; padding-left: 2.6em; }
+  .g-toc li { padding: 1.6mm 0; border-bottom: .3mm solid #dde3ec; }
+  .g-chapter { padding: 0; border: 0; break-before: page; }
+  .guide h2, .guide h3 { break-after: avoid; }
+  .guide h2 { font-size: 20pt; }
+  .guide h3 { font-size: 13pt; margin-top: 6mm; }
+  .guide p, .guide li { orphans: 3; widows: 3; }
+  .g-fig, .g-step, .g-tip, .g-flow, .g-calc, .g-table tr, .g-pair { break-inside: avoid; }
+  .g-table thead { display: table-header-group; }
+  .g-fig { margin: 4mm 0 5mm; }
+  .g-fig figcaption { font-size: 9.5pt; }
+  .g-fig img { max-height: 94mm; width: auto; }
+  .g-fig.mid img { max-width: 80mm; max-height: 74mm; }
+  .g-fig.tall img { max-height: 66mm; }
+  .g-fig.mid2.low img { max-height: 42mm; }
+  .g-fig.mid2:not(.low) img { max-height: 54mm; }
+  .g-fig.side img { max-height: 112mm; }
+  .g-fig.side { grid-template-columns: 52mm 1fr; gap: 8mm; }
+  .g-fig.side.small { grid-template-columns: 42mm 1fr; }
+  .g-fig.side.form { grid-template-columns: 74mm 1fr; }
+  .g-legend { grid-template-columns: 1fr 1fr; }
+  .g-pair .g-legend, .g-fig.side .g-legend, .g-step.phone .g-legend { grid-template-columns: 1fr; }
+  .g-pair img { max-height: 60mm; }
+  .g-pair.big img { max-height: 90mm; }
+  .g-scroll { overflow: visible; }
+  .guide a { color: inherit; }
+  .g-step { padding-bottom: 8mm; }
+  .g-step.phone .g-step-body { grid-template-columns: minmax(0, 1fr) 56mm; gap: 8mm; }
+  .g-step.phone.form .g-step-body { grid-template-columns: minmax(0, 1fr) 74mm; }
+  .g-step.form .g-shot img { max-height: 150mm; }
+  .g-shot img { max-height: 125mm; width: auto; }
+}
+/* popis obrázka bez čísel */
+.g-fig.nolist .g-legend li::before { content: none; }
