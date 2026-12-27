@@ -381,7 +381,10 @@ function attendance_api(string $action): void
                 if ($act !== (int)$per['active']) { q('UPDATE ' . t('persons') . ' SET active=? WHERE id=?', [$act, $pid]); $chg['aktívny'] = $act; }
             }
             if (array_key_exists('team_ids', $d)) {
+                $own = fn() => q('SELECT team_id FROM ' . t('person_teams') . ' WHERE person_id=? ORDER BY team_id', [$pid])->fetchAll(PDO::FETCH_COLUMN);
+                $was = $own();
                 att_set_teams($pid, array_values(array_unique(array_filter(array_map(fn($x) => is_scalar($x) ? (int)$x : 0, (array)$d['team_ids'])))));
+                if ($own() !== $was) $chg['družstvá'] = 'zmenené'; // záznam v histórii zneplatní aj uložené štatistiky družstva
             }
             $pdo->commit();
             // do histórie iba názvy zmenených polí, nikdy nie osobné údaje samotné

@@ -195,10 +195,11 @@ function is_event_owner(int $eventId): bool
 
 /* ---------- Neverejné udalosti (tréningy) ----------
  * Druh udalosti s is_private=1 nie je verejný. Plný prístup: admin, autor udalosti, zapisovatelia.
- * Člen družstva (team_members) vidí udalosť, v ktorej jeho družstvo štartuje, ale iba pokusy svojich družstiev.
+ * Člen družstva (team_members alebo karta člena spárovaná s účtom) vidí udalosť, v ktorej jeho družstvo štartuje,
+ * a udalosť, kde má sám zapísanú dochádzku. Vždy však iba pokusy svojich družstiev.
  */
 
-/** ID družstiev, ktorých je aktuálny používateľ členom */
+/** ID družstiev, ktorých je aktuálny používateľ členom (priradený účet alebo aktívna karta člena) */
 function viewer_team_ids(): array
 {
     static $cache = [];
@@ -208,6 +209,22 @@ function viewer_team_ids(): array
     if (!isset($cache[$k])) {
         try { $cache[$k] = array_map('intval', q('SELECT team_id FROM ' . t('team_members') . ' WHERE user_id=?', [$k])->fetchAll(PDO::FETCH_COLUMN)); }
         catch (Throwable $e) { $cache[$k] = []; }
+        try { $cache[$k] = array_values(array_unique(array_merge($cache[$k], array_map('intval', q('SELECT pt.team_id FROM ' . t('person_teams') . ' pt JOIN ' . t('persons') . ' p ON p.id=pt.person_id WHERE p.user_id=? AND p.active=1', [$k])->fetchAll(PDO::FETCH_COLUMN))))); }
+        catch (Throwable $e) { } // pred migráciou dochádzky
+    }
+    return $cache[$k];
+}
+
+/** ID karty člena prihláseného používateľa (0 = nemá). Kartu nezakladá. */
+function viewer_person_id(): int
+{
+    static $cache = [];
+    $u = current_user();
+    if (!$u) return 0;
+    $k = (int)$u['id'];
+    if (!isset($cache[$k])) {
+        try { $cache[$k] = (int)q('SELECT id FROM ' . t('persons') . ' WHERE user_id=?', [$k])->fetchColumn(); }
+        catch (Throwable $e) { $cache[$k] = 0; }
     }
     return $cache[$k];
 }
@@ -229,6 +246,8 @@ function event_access(int $eventId): string
     if (!event_is_private($eventId) || can_edit_event($eventId)) return $cache[$ck] = 'full';
     $teams = viewer_team_ids();
     if ($teams && q('SELECT 1 FROM ' . t('attempts') . ' WHERE event_id=? AND team_id IN (' . implode(',', $teams) . ') LIMIT 1', [$eventId])->fetchColumn()) return $cache[$ck] = 'team';
+    $me = viewer_person_id();
+    if ($me && q('SELECT 1 FROM ' . t('attendance') . ' WHERE event_id=? AND person_id=?', [$eventId, $me])->fetchColumn()) return $cache[$ck] = 'team';
     return $cache[$ck] = 'none';
 }
 
@@ -249,6 +268,7 @@ function event_visible_sql(string $a = 'e'): array
     $or = [$pub, $a . '.created_by=' . $uid, 'EXISTS (SELECT 1 FROM ' . t('event_editors') . ' ee WHERE ee.event_id=' . $a . '.id AND ee.user_id=' . $uid . ')'];
     $teams = viewer_team_ids();
     if ($teams) $or[] = 'EXISTS (SELECT 1 FROM ' . t('attempts') . ' pa WHERE pa.event_id=' . $a . '.id AND pa.team_id IN (' . implode(',', $teams) . '))';
+    if ($me = viewer_person_id()) $or[] = $a . '.id IN (SELECT va.event_id FROM ' . t('attendance') . ' va WHERE va.person_id=' . $me . ')';
     return ['(' . implode(' OR ', $or) . ')', []];
 }
 
@@ -524,7 +544,7 @@ function deny_private_page(): void
     require_login_page();
     http_response_code(403);
     page_header('Neverejná udalosť', 'events');
-    echo '<div class="empty-state py-5"><i class="bi bi-lock"></i><h4>Neverejná udalosť</h4><p class="text-muted">Tréningové údaje vidia iba členovia družstiev, ktoré na ňom štartovali. O pridanie do družstva požiadaj administrátora.</p><a class="btn btn-fs" href="index.php">Späť na udalosti</a></div>';
+    echo '<div class="empty-state py-5"><i class="bi bi-lock"></i><h4>Neverejná udalosť</h4><p class="text-muted">Vidia ju iba členovia družstiev, ktoré na nej štartovali, a členovia so zapísanou dochádzkou. O spárovanie účtu s členom požiadaj administrátora.</p><a class="btn btn-fs" href="index.php">Späť na udalosti</a></div>';
     page_footer();
     exit;
 }

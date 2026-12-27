@@ -85,6 +85,10 @@ if (current_user() && !$canEditRes): ?>
 <div class="alert alert-light border d-flex align-items-center gap-2 no-print small"><i class="bi bi-lock text-muted fs-5"></i>
   <div>Pokusy tejto udalosti nemôžeš upravovať. Upravovať ich môže iba autor udalosti, administrátor alebo zapisovateľ, ktorého autor pridal.</div></div>
 <?php endif; ?>
+<?php
+// vlastná účasť – pri brigáde či schôdzi bez pokusov je to jediný údaj, ktorý člen na stránke má
+$myAtt = ($me = viewer_person_id()) ? q('SELECT status FROM ' . t('attendance') . ' WHERE event_id=? AND person_id=?', [$id, $me])->fetchColumn() : false;
+if ($myAtt): ?><div class="alert alert-light border small no-print"><i class="bi bi-clipboard-check"></i> Tvoja dochádzka na tejto udalosti: <b><?= h(ATT_STATUSES[$myAtt] ?? $myAtt) ?></b>. Celú nájdeš v <a href="member.php">Môj prehľad</a>.</div><?php endif; ?>
 
 <div id="resLive">
 <?php
