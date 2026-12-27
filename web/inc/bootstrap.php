@@ -246,6 +246,7 @@ function event_access(int $eventId): string
     if (!event_is_private($eventId) || can_edit_event($eventId)) return $cache[$ck] = 'full';
     $teams = viewer_team_ids();
     if ($teams && q('SELECT 1 FROM ' . t('attempts') . ' WHERE event_id=? AND team_id IN (' . implode(',', $teams) . ') LIMIT 1', [$eventId])->fetchColumn()) return $cache[$ck] = 'team';
+    if ($teams && q('SELECT 1 FROM ' . t('events') . ' WHERE id=? AND team_id IN (' . implode(',', $teams) . ')', [$eventId])->fetchColumn()) return $cache[$ck] = 'team';
     $me = viewer_person_id();
     if ($me && q('SELECT 1 FROM ' . t('attendance') . ' WHERE event_id=? AND person_id=?', [$eventId, $me])->fetchColumn()) return $cache[$ck] = 'team';
     return $cache[$ck] = 'none';
@@ -267,6 +268,7 @@ function event_visible_sql(string $a = 'e'): array
     $uid = (int)$u['id'];
     $or = [$pub, $a . '.created_by=' . $uid, 'EXISTS (SELECT 1 FROM ' . t('event_editors') . ' ee WHERE ee.event_id=' . $a . '.id AND ee.user_id=' . $uid . ')'];
     $teams = viewer_team_ids();
+    if ($teams) $or[] = $a . '.team_id IN (' . implode(',', $teams) . ')';
     if ($teams) $or[] = 'EXISTS (SELECT 1 FROM ' . t('attempts') . ' pa WHERE pa.event_id=' . $a . '.id AND pa.team_id IN (' . implode(',', $teams) . '))';
     if ($me = viewer_person_id()) $or[] = $a . '.id IN (SELECT va.event_id FROM ' . t('attendance') . ' va WHERE va.person_id=' . $me . ')';
     return ['(' . implode(' OR ', $or) . ')', []];

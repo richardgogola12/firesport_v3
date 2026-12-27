@@ -318,32 +318,35 @@ window.FSAtt = (function () {
   }
 
   async function pairDialog(u, done) {
-    let list;
-    try { list = (await FS.api('account_suggest', { user_id: u.id }, 'GET')).data; } catch (e) { FS.err(e); return; }
+    let list, team;
+    try { ({ data: list, team } = await FS.api('account_suggest', { user_id: u.id }, 'GET')); } catch (e) { FS.err(e); return; }
     const { $m, m } = modal('Kto je tento účet?', `<div class="d-flex align-items-center gap-3 mb-3">${FS.accountAvatar(u)}<div class="lh-sm"><b>${esc(u.name)}</b><div class="small text-muted">@${esc(u.username)}${u.email ? ' · ' + esc(u.email) : ''}</div><div class="small text-muted">Registrácia ${dfmt(u.created)}</div></div></div>
-      ${list.length ? `<div class="form-label">Podobní členovia</div><div class="list-group mb-3">${list.map((p, i) => `<label class="list-group-item d-flex align-items-center gap-2"><input class="form-check-input m-0" type="radio" name="pp" value="${+p.id}" data-name="${esc(p.name)}"${i === 0 && p.score >= 60 && (!list[1] || list[1].score < p.score) ? ' checked' : ''}><span class="flex-grow-1"><b>${esc(p.name)}</b> <small class="text-muted">${esc(p.teams)}</small></span></label>`).join('')}</div>` : ''}
+      ${list.length ? `<div class="form-label">Podobní členovia</div><div class="list-group mb-3">${list.map((p, i) => `<label class="list-group-item d-flex align-items-center gap-2"><input class="form-check-input m-0" type="radio" name="pp" value="${+p.id}" data-name="${esc(p.name)}" data-team="${p.teams ? 1 : ''}"${i === 0 && p.score >= 60 && (!list[1] || list[1].score < p.score) ? ' checked' : ''}><span class="flex-grow-1"><b>${esc(p.name)}</b> <small class="text-muted">${esc(p.teams)}</small></span></label>`).join('')}</div>` : ''}
       <label class="form-label" for="ppS">${list.length ? 'Alebo vyhľadaj iného člena' : 'Vyhľadaj člena'}</label><select class="form-select" id="ppS"><option></option></select>
       <div class="form-check form-switch mt-3 d-none" id="ppRW"><input class="form-check-input" type="checkbox" id="ppR" checked><label class="form-check-label" for="ppR"></label></div>
+      <div class="mt-3" id="ppTW"><label class="form-label" for="ppT">Družstvo člena</label><select class="form-select" id="ppT"><option></option>${team ? `<option value="${+team.id}" selected>${esc(team.name)}</option>` : ''}</select><div class="form-text">Podľa družstva člen uvidí neverejné tréningy, brigády a iné akcie.</div></div>
       <div class="alert alert-warning small py-2 mt-3 mb-0">Majiteľ účtu uvidí dochádzku aj osobné údaje člena. Meno si pri registrácii volí každý sám, preto si over, že je to naozaj ten človek.</div>`,
       `<button type="button" class="btn btn-light" data-st="1">Je to nový člen</button>${u.state === 'none' ? '' : '<button type="button" class="btn btn-light" data-st="2">Nie je člen</button>'}<button class="btn btn-fs ms-auto" id="ppGo">Spárovať</button>`);
     const $s = $m.find('#ppS'), $r = $m.find('[name=pp]');
     let pick = null;
     const upd = () => {
       const c = $r.filter(':checked')[0], d = $s.val() ? $s.select2('data')[0] : null;
-      pick = d ? { id: +d.id, name: d.name } : c ? { id: +c.value, name: c.dataset.name } : null;
+      pick = d ? { id: +d.id, name: d.name, team: d.team } : c ? { id: +c.value, name: c.dataset.name, team: !!c.dataset.team } : null;
+      $m.find('#ppTW').toggleClass('d-none', !!pick && pick.team); // kto už družstvo má, tomu sa nemení
       $m.find('#ppGo').prop('disabled', !pick);
       $m.find('#ppRW').toggleClass('d-none', !pick || pick.name === u.name).find('label').text(pick ? `Premenovať účet „${u.name}“ na „${pick.name}“, aby bolo v dochádzke správne meno` : '');
     };
-    ajaxSel($s, $m, 'Hľadať meno…', async (term) => (await FS.api('person_pick', { kind: 'free', q: term }, 'GET')).data.map(x => ({ id: x.id, name: x.name, text: `${x.name} (${x.sub})` })), { allowClear: true });
+    ajaxSel($s, $m, 'Hľadať meno…', async (term) => (await FS.api('person_pick', { kind: 'free', q: term }, 'GET')).data.map(x => ({ id: x.id, name: x.name, team: x.sub !== 'bez družstva', text: `${x.name} (${x.sub})` })), { allowClear: true });
+    ajaxSel($m.find('#ppT'), $m, 'Hľadať družstvo…', async (term) => (await FS.api('person_pick', { kind: 'team', q: term }, 'GET')).data.map(x => ({ id: x.id, text: x.name })), { allowClear: true });
     $s.on('select2:select select2:clear', (e) => { if (e.type === 'select2:select') $r.prop('checked', false); setTimeout(upd); });
     $r.on('change', () => { $s.val(null).trigger('change'); upd(); });
     $m.on('click', '[data-st]', async function () {
-      try { await FS.api('account_state', { user_id: u.id, state: +this.dataset.st }); m.hide(); FS.toast(this.dataset.st === '1' ? 'Účet má vlastnú kartu člena' : 'Účet je označený, že nie je člen'); done(); } catch (err) { FS.err(err); }
+      try { await FS.api('account_state', { user_id: u.id, state: +this.dataset.st, team_id: +$m.find('#ppT').val() || 0 }); m.hide(); FS.toast(this.dataset.st === '1' ? 'Účet má vlastnú kartu člena' : 'Účet je označený, že nie je člen'); done(); } catch (err) { FS.err(err); }
     });
     $m.find('form').on('submit', async (e) => {
       e.preventDefault(); if (!pick) return;
       $m.find('#ppGo').prop('disabled', true);
-      try { await FS.api('person_link', { id: pick.id, target: u.id, rename: pick.name !== u.name && $m.find('#ppR').is(':checked') }); m.hide(); FS.toast('Spárované: ' + pick.name); done(); }
+      try { await FS.api('person_link', { id: pick.id, target: u.id, rename: pick.name !== u.name && $m.find('#ppR').is(':checked'), team_id: pick.team ? 0 : +$m.find('#ppT').val() || 0 }); m.hide(); FS.toast('Spárované: ' + pick.name); done(); }
       catch (err) { FS.err(err); $m.find('#ppGo').prop('disabled', false); }
     });
     upd(); m.show();

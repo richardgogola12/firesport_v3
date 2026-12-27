@@ -114,10 +114,14 @@ function attendance_import(array $rows, int $defaultTeam, bool $createTeams, arr
                 if ($vals) q('INSERT IGNORE INTO ' . t('attendance') . ' (event_id, person_id, status, marked_by) VALUES ' . implode(',', array_fill(0, intdiv(count($vals), 4), '(?,?,?,?)')), $vals);
                 $vals = [];
             };
+            // nové udalosti patria družstvu, z ktorého je v súbore najviac ľudí
+            $pids = implode(',', array_filter(array_map('intval', $cols)));
+            $team = $pids === '' ? 0 : (int)q('SELECT team_id FROM ' . t('person_teams') . ' WHERE person_id IN (' . $pids . ') GROUP BY team_id ORDER BY COUNT(*) DESC, team_id LIMIT 1')->fetchColumn();
+            $team = $team ?: event_default_team();
             foreach ($plan as $p) {
                 $eid = $p['id'];
                 if (!$eid) {
-                    q('INSERT INTO ' . t('events') . ' (name1, event_date, place, event_type_id, created_by) VALUES (?,?,?,?,?)', [$p['r']['name'], $p['r']['date'], $p['place'], $types[$p['tk']]['id'], $uid]);
+                    q('INSERT INTO ' . t('events') . ' (name1, event_date, place, event_type_id, team_id, created_by) VALUES (?,?,?,?,?,?)', [$p['r']['name'], $p['r']['date'], $p['place'], $types[$p['tk']]['id'], $team ?: null, $uid]);
                     $eid = (int)$pdo->lastInsertId();
                     audit('create', 'events', $eid, $eid, null, ['name1' => $p['r']['name'], 'event_date' => $p['r']['date']], 'Udalosť z importu dochádzky: ' . $p['r']['name']);
                 }

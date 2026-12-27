@@ -164,6 +164,9 @@ Web sa dá nainštalovať ako aplikácia (Android/Chrome: tlačidlo „Inštalov
 - V **Administrácia → Druhy udalostí** zaškrtni pri druhu (napr. Tréning) **Neverejné**. Udalosti tohto druhu sa nezobrazia verejne, nepočítajú sa do ligy ani do verejných štatistík.
 - V **Administrácia → Družstvá** tlačidlom 🔒 (Členovia) pridáš k družstvu používateľov. Jeden používateľ môže byť vo viacerých družstvách.
 - Členom družstva je účet pridaný v Administrácia → Družstvá alebo účet spárovaný s aktívnou kartou člena, ktorá je v družstve (v3.28).
+- Pri udalosti je pole **Pre družstvo** (`events.team_id`, v3.29). Členovia tohto družstva udalosť vidia, aj keď je neverejná a nemá pokusy ani dochádzku (brigáda, teambuilding, plánovaný tréning), a v dochádzke sa ponúknu ich mená.
+- Pole sa vypĺňa samo: družstvo z poslednej udalosti autora, inak jeho prvé vlastné. Bežný používateľ môže vybrať iba svoje družstvo. Starším udalostiam s dochádzkou ho doplní migrácia 15 podľa toho, odkiaľ je v dochádzke najviac ľudí; ostatným sa dá nastaviť cez **Hromadne upraviť**.
+- Pri párovaní účtu sa členovi bez družstva hneď ponúkne družstvo. Bez družstva by tieto udalosti nevidel.
 - Člen vidí aj neverejné udalosti, kde má sám zapísanú dochádzku, hoci družstvo neštartovalo (v3.28).
 - Člen vidí neverejné udalosti, na ktorých jeho družstvo štartovalo – iba pokusy svojich družstiev (výsledky, live, štatistiky družstva).
 - Všetko vidí administrátor, autor udalosti a jej zapisovatelia.
