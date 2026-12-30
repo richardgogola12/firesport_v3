@@ -879,16 +879,16 @@
     return bulk;
   };
 
-  /* ---------- Členovia družstva (admin) – vidia neverejné tréningy družstva ---------- */
+  /* ---------- Členovia družstva (admin) – ten istý zoznam ako na karte člena ---------- */
   FS.teamMembers = function (team) {
     if (!team) return;
     const $m = $(`<div class="modal fade" tabindex="-1"><div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down"><div class="modal-content">
-      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-person-lock text-fs me-2"></i>Členovia – <span></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-people text-fs me-2"></i>Členovia – <span></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body">
-        <div class="alert alert-light border small"><i class="bi bi-info-circle me-1"></i>Členovia vidia neverejné udalosti (napr. tréningy), na ktorých toto družstvo štartovalo – iba pokusy svojich družstiev. Kto je spárovaný v Dochádzka → Účty a jeho člen je v družstve, má prístup aj bez pridania sem. V dochádzke sa ponúkajú automaticky. Jeden používateľ môže byť členom viacerých družstiev.</div>
+        <div class="alert alert-light border small"><i class="bi bi-info-circle me-1"></i>Je to ten istý zoznam, aký je na karte člena. Aktívny člen so spárovaným účtom vidí aj neverejné udalosti tohto družstva. Nový účet spáruj s členom v <a href="attendance.php#ucty">Dochádzka → Účty</a>.</div>
         <label class="form-label small fw-semibold">Pridať člena</label>
         <select class="form-select" data-add></select>
-        <div class="form-text">Napíš aspoň 2 znaky mena, prihlasovacieho mena alebo e-mailu.</div>
+        <div class="form-text">Napíš aspoň 2 znaky mena alebo prihlasovacieho mena.</div>
         <ul class="list-group mt-3 tm-list"></ul>
       </div>
       <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Zavrieť</button></div>
@@ -900,19 +900,23 @@
       const r = await FS.api('team_members', { team_id: team.id }, 'GET');
       const $l = $m.find('.tm-list').empty();
       if (!r.data.length) $l.append('<li class="list-group-item text-muted small">Zatiaľ žiadni členovia.</li>');
-      r.data.forEach(u => $l.append($('<li class="list-group-item d-flex align-items-center gap-2"></li>')
-        .append($('<span class="flex-grow-1"></span>').append($('<b></b>').text(u.name || u.username), ' ', $('<small class="text-muted"></small>').text('@' + u.username)))
-        .append($('<button class="btn btn-sm btn-light text-danger" title="Odobrať"><i class="bi bi-x-lg"></i></button>').on('click', async () => {
-          try { await FS.api('team_member_remove', { team_id: team.id, user_id: u.id }); FS.toast('Člen odobratý'); load(); } catch (e) { FS.err(e); }
-        }))));
+      r.data.forEach(p => {
+        const [cls, txt] = !+p.active ? ['secondary', 'Neaktívny, nevidí'] : +p.account ? ['success', 'Vidí udalosti'] : ['warning', 'Bez účtu'];
+        $l.append($('<li class="list-group-item d-flex align-items-center gap-2"></li>')
+          .append($('<span class="flex-grow-1"></span>').append($('<a class="fw-semibold text-reset"></a>').attr('href', 'member.php?id=' + p.id).text(p.name), ' ', $('<small class="text-muted"></small>').text(p.username ? '@' + p.username : '')))
+          .append($('<span class="badge"></span>').addClass('text-bg-' + cls).text(txt))
+          .append($('<button type="button" class="btn btn-sm btn-light text-danger" title="Odobrať z družstva" aria-label="Odobrať z družstva"><i class="bi bi-x-lg"></i></button>').on('click', async () => {
+            try { await FS.api('team_member_remove', { team_id: team.id, person_id: p.id }); FS.toast('Člen odobratý z družstva'); load(); } catch (e) { FS.err(e); }
+          })));
+      });
     };
     FS.select2($m.find('[data-add]'), {
-      dropdownParent: $m, placeholder: 'Hľadať používateľa…', minimumInputLength: 2,
+      dropdownParent: $m, placeholder: 'Hľadať člena…', minimumInputLength: 2,
       language: { noResults: () => 'Nič sa nenašlo', inputTooShort: () => 'Napíš aspoň 2 znaky', searching: () => 'Hľadám…' },
       ajax: { delay: 300, transport: (p, ok, fail) => FS.api('team_member_candidates', { team_id: team.id, q: p.data.term || '' }, 'GET').then(ok, fail),
-        processResults: (r) => ({ results: r.data.map(u => ({ id: u.id, text: (u.name || u.username) + ' (@' + u.username + ')' })) }) },
+        processResults: (r) => ({ results: r.data.map(p => ({ id: p.id, text: p.name + (p.username ? ' (@' + p.username + ')' : '') + (p.teams ? ' · ' + p.teams : '') })) }) },
     }).on('select2:select', async function (e) {
-      try { await FS.api('team_member_add', { team_id: team.id, user_id: e.params.data.id }); FS.toast('Člen pridaný'); $(this).val(null).trigger('change'); load(); } catch (err) { FS.err(err); }
+      try { await FS.api('team_member_add', { team_id: team.id, person_id: e.params.data.id }); FS.toast('Člen pridaný'); $(this).val(null).trigger('change'); load(); } catch (err) { FS.err(err); }
     });
     load().catch(FS.err);
     modal.show();

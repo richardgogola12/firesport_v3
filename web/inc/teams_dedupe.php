@@ -97,8 +97,6 @@ function team_merge(array $sel): array
                 $moved += q('UPDATE ' . t('attempts') . ' SET team_id=? WHERE team_id=?', [$target, $mid])->rowCount();
                 // členovia zlúčeného družstva prejdú na cieľové
                 try {
-                    q('INSERT IGNORE INTO ' . t('team_members') . ' (team_id, user_id, created_at) SELECT ?, user_id, created_at FROM ' . t('team_members') . ' WHERE team_id=?', [$target, $mid]);
-                    q('DELETE FROM ' . t('team_members') . ' WHERE team_id=?', [$mid]);
                     q('INSERT IGNORE INTO ' . t('person_teams') . ' (person_id, team_id) SELECT person_id, ? FROM ' . t('person_teams') . ' WHERE team_id=?', [$target, $mid]);
                     q('DELETE FROM ' . t('person_teams') . ' WHERE team_id=?', [$mid]);
                 } catch (Throwable $ex) { }
