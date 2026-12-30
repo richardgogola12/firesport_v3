@@ -72,10 +72,9 @@ function is_attendance_manager(): bool
 function person_scope_sql(array $uids): string
 {
     $in = implode(',', array_map('intval', $uids)) ?: '0';
-    $my = '(SELECT tm.team_id FROM ' . t('team_members') . ' tm WHERE tm.user_id IN (' . $in . '))';
+    $my = '(SELECT mt.team_id FROM ' . t('person_teams') . ' mt JOIN ' . t('persons') . ' mp ON mp.id=mt.person_id WHERE mp.active=1 AND mp.user_id IN (' . $in . '))';
     return '(p.created_by IN (' . $in . ') OR p.user_id IN (' . $in . ')'
         . ' OR p.id IN (SELECT pt.person_id FROM ' . t('person_teams') . ' pt WHERE pt.team_id IN ' . $my . ')'
-        . ' OR p.user_id IN (SELECT tm2.user_id FROM ' . t('team_members') . ' tm2 WHERE tm2.team_id IN ' . $my . ')'
         . ' OR p.id IN (SELECT ax.person_id FROM ' . t('attendance') . ' ax JOIN ' . t('events') . ' ex ON ex.id=ax.event_id WHERE ex.created_by IN (' . $in . ')'
         . ' OR ex.id IN (SELECT am2.event_id FROM ' . t('attendance_managers') . ' am2 WHERE am2.user_id IN (' . $in . '))))';
 }
@@ -114,11 +113,10 @@ function person_photo_allowed(array $ids): array
     if (!$u || !$ids) return [];
     if (attendance_all()) return $ids;
     $uid = (int)$u['id'];
-    $my = '(SELECT tm.team_id FROM ' . t('team_members') . ' tm WHERE tm.user_id=' . $uid . ')';
+    $my = '(SELECT mt.team_id FROM ' . t('person_teams') . ' mt JOIN ' . t('persons') . ' mp ON mp.id=mt.person_id WHERE mp.active=1 AND mp.user_id=' . $uid . ')';
     return array_map('intval', q('SELECT p.id FROM ' . t('persons') . ' p WHERE p.id IN (' . implode(',', $ids) . ') AND (p.user_id=' . $uid
         . ' OR (p.user_id IS NULL AND p.created_by=' . $uid . ')'
-        . ' OR p.id IN (SELECT pt.person_id FROM ' . t('person_teams') . ' pt WHERE pt.team_id IN ' . $my . ')'
-        . ' OR p.user_id IN (SELECT tm2.user_id FROM ' . t('team_members') . ' tm2 WHERE tm2.team_id IN ' . $my . '))')->fetchAll(PDO::FETCH_COLUMN));
+        . ' OR p.id IN (SELECT pt.person_id FROM ' . t('person_teams') . ' pt WHERE pt.team_id IN ' . $my . '))')->fetchAll(PDO::FETCH_COLUMN));
 }
 
 /* ---------- šifrovanie osobných údajov ---------- */
@@ -262,11 +260,10 @@ function person_photo_store(int $id, string $photo, string $thumb): void
 
 /* ---------- členovia ---------- */
 
-/** SQL: účet nemá člena s dochádzkou ani družstvom (prázdna karta z „Môj prehľad“ sa neráta). $active = iba aktívne účty */
+/** SQL: účet nemá člena s dochádzkou (prázdna karta z „Môj prehľad“ sa neráta). Zaradenie do družstva označí účet za vyriešený, pozri person_add_teams(). $active = iba aktívne účty */
 function account_waiting_sql(string $a = 'u', bool $active = true): string
 {
-    return '(' . ($active ? $a . '.active=1 AND ' : '') . 'NOT EXISTS (SELECT 1 FROM ' . t('persons') . ' wp WHERE wp.user_id=' . $a . '.id AND (EXISTS (SELECT 1 FROM ' . t('attendance') . ' wa WHERE wa.person_id=wp.id)'
-        . ' OR EXISTS (SELECT 1 FROM ' . t('person_teams') . ' wt WHERE wt.person_id=wp.id))))';
+    return '(' . ($active ? $a . '.active=1 AND ' : '') . 'NOT EXISTS (SELECT 1 FROM ' . t('persons') . ' wp JOIN ' . t('attendance') . ' wa ON wa.person_id=wp.id WHERE wp.user_id=' . $a . '.id))';
 }
 
 /** Koľko účtov čaká na spárovanie s členom (číslo v menu administrátora) */
@@ -287,17 +284,14 @@ function person_for_user(int $userId): int
     return (int)q('SELECT id FROM ' . t('persons') . ' WHERE user_id=?', [$userId])->fetchColumn();
 }
 
-/** Družstvá členov: priradené ku karte + družstvá prepojeného účtu. [person_id => [['id','name'], …]] */
+/** Družstvá členov podľa karty. [person_id => [['id','name'], …]] */
 function person_teams_map(array $ids): array
 {
     $ids = array_values(array_unique(array_map('intval', $ids)));
     if (!$ids) return [];
     $in = implode(',', $ids);
     $out = [];
-    foreach (q('SELECT x.person_id, tt.id, tt.name FROM (
-            SELECT pt.person_id, pt.team_id FROM ' . t('person_teams') . " pt WHERE pt.person_id IN ($in)
-            UNION SELECT p.id, tm.team_id FROM " . t('persons') . ' p JOIN ' . t('team_members') . " tm ON tm.user_id=p.user_id WHERE p.id IN ($in)
-        ) x JOIN " . t('teams') . ' tt ON tt.id=x.team_id ORDER BY tt.name')->fetchAll() as $r) {
+    foreach (q('SELECT pt.person_id, tt.id, tt.name FROM ' . t('person_teams') . ' pt JOIN ' . t('teams') . " tt ON tt.id=pt.team_id WHERE pt.person_id IN ($in) ORDER BY tt.name")->fetchAll() as $r) {
         $out[(int)$r['person_id']][] = ['id' => (int)$r['id'], 'name' => $r['name']];
     }
     return $out;
@@ -333,12 +327,21 @@ function event_team_options(): array
     return q('SELECT tt.id, tt.name AS text FROM ' . t('teams') . ' tt WHERE ' . $w . ' ORDER BY (tt.id IN (' . $own . ')) DESC, tt.name')->fetchAll();
 }
 
+/** Pridá člena do družstiev. Ak má účet, je tým vyriešené aj jeho párovanie. Vráti počet nových zaradení. */
+function person_add_teams(int $pid, array $ids): int
+{
+    $n = 0;
+    foreach ($ids as $tid) $n += q('INSERT IGNORE INTO ' . t('person_teams') . ' (person_id, team_id) VALUES (?,?)', [$pid, (int)$tid])->rowCount();
+    if ($ids) q('UPDATE ' . t('users') . ' u JOIN ' . t('persons') . ' p ON p.user_id=u.id SET u.member_state=1 WHERE p.id=?', [$pid]);
+    return $n;
+}
+
 /** Zaradí člena bez družstva do daného družstva; členovi, ktorý už družstvo má, nič nemení. Vráti názov družstva alebo ''. */
 function person_first_team(int $pid, int $teamId): string
 {
     if (!$pid || !$teamId || q('SELECT 1 FROM ' . t('person_teams') . ' WHERE person_id=? LIMIT 1', [$pid])->fetchColumn()) return '';
     $name = (string)q('SELECT name FROM ' . t('teams') . ' WHERE id=?', [$teamId])->fetchColumn();
-    if ($name !== '') q('INSERT IGNORE INTO ' . t('person_teams') . ' (person_id, team_id) VALUES (?,?)', [$pid, $teamId]);
+    if ($name !== '') person_add_teams($pid, [$teamId]);
     return $name;
 }
 

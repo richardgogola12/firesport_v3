@@ -851,40 +851,36 @@ try {
             unset($r);
             json_out($out);
 
-        /* ---------------- ČLENOVIA DRUŽSTIEV (prístup k neverejným tréningom) ---------------- */
+        /* ---------------- ČLENOVIA DRUŽSTVA (person_teams – to isté, čo družstvá na karte člena) ---------------- */
         case 'team_members':
             need_admin();
-            $tid = inp_int('team_id');
-            json_out(['ok' => true, 'data' => q('SELECT u.id, u.username, u.name, tm.created_at FROM ' . t('team_members') . ' tm JOIN ' . t('users') . ' u ON u.id=tm.user_id
-                WHERE tm.team_id=? ORDER BY COALESCE(NULLIF(u.name, ""), u.username)', [$tid])->fetchAll()]);
+            json_out(['ok' => true, 'data' => q('SELECT p.id, COALESCE(NULLIF(u.name,""), p.name) AS name, u.username, (p.active=1) AS active, (u.id IS NOT NULL AND u.active=1) AS account
+                FROM ' . t('person_teams') . ' pt JOIN ' . t('persons') . ' p ON p.id=pt.person_id LEFT JOIN ' . t('users') . ' u ON u.id=p.user_id
+                WHERE pt.team_id=? ORDER BY p.active DESC, name, p.id', [inp_int('team_id')])->fetchAll()]);
 
         case 'team_member_candidates':
             need_admin();
-            $tid = inp_int('team_id');
             $term = mb_substr(trim(inp_str('q', '')), 0, 40);
             if (mb_strlen($term) < 2) json_out(['ok' => true, 'data' => []]);
-            $rows = q('SELECT u.id, u.username, u.name FROM ' . t('users') . ' u WHERE u.active=1
-                AND u.id NOT IN (SELECT user_id FROM ' . t('team_members') . ' WHERE team_id=?)
-                AND (u.username LIKE ? OR u.name LIKE ? OR u.email LIKE ?) ORDER BY COALESCE(NULLIF(u.name, ""), u.username) LIMIT 15',
-                [$tid, dt_like_esc($term), dt_like_esc($term), dt_like_esc($term)])->fetchAll();
+            $like = dt_like_esc($term);
+            $rows = q('SELECT p.id, COALESCE(NULLIF(u.name,""), p.name) AS name, u.username FROM ' . t('persons') . ' p LEFT JOIN ' . t('users') . ' u ON u.id=p.user_id
+                WHERE p.active=1 AND p.id NOT IN (SELECT person_id FROM ' . t('person_teams') . ' WHERE team_id=?)
+                AND (COALESCE(NULLIF(u.name,""), p.name) COLLATE utf8mb4_general_ci LIKE ? OR u.username LIKE ?) ORDER BY name, p.id LIMIT 15', [inp_int('team_id'), $like, $like])->fetchAll();
+            $tm = person_teams_map(array_column($rows, 'id'));
+            foreach ($rows as &$r) $r['teams'] = implode(', ', array_column($tm[$r['id']] ?? [], 'name'));
+            unset($r);
             json_out(['ok' => true, 'data' => $rows]);
 
         case 'team_member_add':
         case 'team_member_remove':
             need_admin();
-            $tid = inp_int('team_id'); $uid = inp_int('user_id');
-            $team = q('SELECT id, name FROM ' . t('teams') . ' WHERE id=?', [$tid])->fetch();
-            $usr = q('SELECT id, username, name FROM ' . t('users') . ' WHERE id=?', [$uid])->fetch();
-            if (!$team || !$usr) json_err('Družstvo alebo používateľ neexistuje.', 404);
-            $who = $usr['name'] ?: $usr['username'];
-            if ($action === 'team_member_add') {
-                $n = q('INSERT IGNORE INTO ' . t('team_members') . ' (team_id, user_id) VALUES (?,?)', [$tid, $uid])->rowCount();
-                person_for_user($uid); // hneď sa ponúka v dochádzke
-                if ($n) audit('create', 'team_members', $tid, null, null, ['user' => $who], 'Člen družstva ' . $team['name'] . ': ' . $who);
-            } else {
-                $n = q('DELETE FROM ' . t('team_members') . ' WHERE team_id=? AND user_id=?', [$tid, $uid])->rowCount();
-                if ($n) audit('delete', 'team_members', $tid, null, ['user' => $who], null, 'Odobratý člen družstva ' . $team['name'] . ': ' . $who);
-            }
+            $team = q('SELECT id, name FROM ' . t('teams') . ' WHERE id=?', [inp_int('team_id')])->fetch();
+            $per = person_row(inp_int('person_id'));
+            if (!$team || !$per) json_err('Družstvo alebo člen neexistuje.', 404);
+            $add = $action === 'team_member_add';
+            $n = $add ? person_add_teams((int)$per['id'], [(int)$team['id']])
+                : q('DELETE FROM ' . t('person_teams') . ' WHERE team_id=? AND person_id=?', [$team['id'], $per['id']])->rowCount();
+            if ($n) audit('update', 'persons', (int)$per['id'], null, null, ['družstvá' => 'zmenené'], ($add ? 'Člen družstva ' : 'Odobratý člen družstva ') . $team['name'] . ': ' . $per['name']);
             json_out(['ok' => true]);
 
         /* ---------------- ZÁLOHA DATABÁZY ---------------- */

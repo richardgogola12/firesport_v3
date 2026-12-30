@@ -424,9 +424,6 @@ function entity_delete(array $e, int $id): void
         q('DELETE FROM ' . t('person_teams') . ' WHERE team_id=?', [$id]);
         q('UPDATE ' . t('events') . ' SET team_id=NULL WHERE team_id=?', [$id]);
     }
-    if ($e['name'] === 'users' || $e['name'] === 'teams') {
-        try { q('DELETE FROM ' . t('team_members') . ' WHERE ' . ($e['name'] === 'users' ? 'user_id' : 'team_id') . '=?', [$id]); } catch (Throwable $ex) { }
-    }
     q('DELETE FROM ' . t($e['name']) . ' WHERE id=?', [$id]);
 }
 

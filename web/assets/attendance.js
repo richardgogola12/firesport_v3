@@ -455,6 +455,7 @@ window.FSAtt = (function () {
     $('#hDupes').on('click', () => dupesDialog(() => { mx = null; if (P) P.ajax.reload(null, false); }));
     let A = null;
     $('[data-bs-target="#tAccounts"]').on('shown.bs.tab', () => { if (!A) A = accountsTable(); else A.columns.adjust(); });
+    if (location.hash === '#ucty') $('[data-bs-target="#tAccounts"]').each((i, b) => bootstrap.Tab.getOrCreateInstance(b).show());
     $('[data-bs-target="#tMatrix"]').on('shown.bs.tab', () => { if (!mx) matrix(); });
     // po importe rovno ukáž členov
     $('#hImport').on('click', () => importDialog(cfg, (r) => { if (r.att) { location.href = 'attendance.php'; return; } if (P) P.ajax.reload(); bootstrap.Tab.getOrCreateInstance($('[data-bs-target="#tPeople"]')[0]).show(); }));

@@ -315,6 +315,15 @@ function schema_migrations(): array
             "UPDATE " . t('events') . " e SET e.team_id=(SELECT pt.team_id FROM " . t('attendance') . " a JOIN " . t('person_teams') . " pt ON pt.person_id=a.person_id
                 WHERE a.event_id=e.id GROUP BY pt.team_id ORDER BY COUNT(*) DESC, pt.team_id LIMIT 1) WHERE e.team_id IS NULL",
         ],
+        16 => [
+            // jediný zoznam členov družstva je person_teams (karta člena); účty z team_members sa doň prenesú.
+            // team_members ostáva iba ako stará kópia, nič z nej už nečíta.
+            "INSERT IGNORE INTO " . t('persons') . " (user_id, name) SELECT DISTINCT u.id, IF(u.name<>'', u.name, u.username) FROM " . t('users') . " u JOIN " . t('team_members') . " tm ON tm.user_id=u.id",
+            // kto už mal družstvo na karte, je vyriešený; prenesené účty bez dochádzky naďalej čakajú na spárovanie
+            "UPDATE " . t('users') . " u JOIN " . t('persons') . " p ON p.user_id=u.id JOIN " . t('person_teams') . " pt ON pt.person_id=p.id SET u.member_state=1 WHERE u.member_state<>1",
+            "INSERT IGNORE INTO " . t('person_teams') . " (person_id, team_id) SELECT p.id, tm.team_id FROM " . t('team_members') . " tm JOIN " . t('persons') . " p ON p.user_id=tm.user_id JOIN " . t('teams') . " tt ON tt.id=tm.team_id",
+            "UPDATE " . t('users') . " u JOIN " . t('persons') . " p ON p.user_id=u.id JOIN " . t('person_teams') . " pt ON pt.person_id=p.id SET u.member_state=1 WHERE u.member_state=2",
+        ],
     ];
 }
 

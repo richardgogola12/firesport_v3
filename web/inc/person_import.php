@@ -175,7 +175,7 @@ function person_import(array $rows, int $defaultTeam, bool $createTeams, bool $c
                     q('UPDATE ' . t('persons') . ' SET user_id=? WHERE id=? AND user_id IS NULL', [$p['user'], $pid]);
                 }
                 if ($p['data']) person_private_save($pid, $p['data']);
-                foreach ($p['ids'] as $tid) q('INSERT IGNORE INTO ' . t('person_teams') . ' (person_id, team_id) VALUES (?,?)', [$pid, $tid]);
+                person_add_teams($pid, $p['ids']);
             }
             if ($own) $pdo->commit();
         } catch (Throwable $e) {

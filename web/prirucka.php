@@ -48,6 +48,7 @@ guide_start('prirucka', 'Kompletný popis systému pre členov, zapisovateľov a
   <p>Táto kapitola je pre administrátora. Keď prejdeš týchto päť krokov, systém je pripravený na bežné používanie.</p>
   <h3>Krok 1: Skontroluj svoje družstvo</h3>
   <p>Otvor <span class="path">Administrácia → Družstvá</span> a vyhľadaj svoje družstvo. Ak chýba, pridaj ho. Ostatné družstvá v zozname neprekážajú, slúžia ako ponuka súperov na súťažiach.</p>
+  <p>Tlačidlo <b>Členovia družstva</b> pri družstve ukáže, kto doň patrí a kto z nich vidí jeho neverejné udalosti. Je to ten istý zoznam ako družstvo na karte člena, takže stačí meniť ho na jednom mieste.</p>
   <h3>Krok 2: Nastav druhy udalostí</h3>
   <p>V <span class="path">Administrácia → Druhy udalostí</span> pridaj druhy, ktoré používate, napríklad Brigáda alebo Teambuilding.</p>
   <?php guide_fig('druhy', 'Druhy udalostí', ['Pridá nový druh.', '<b>Neverejné</b>: udalosť uvidia iba členovia družstva. Odporúčame pre brigády, tréningy a teambuildingy.', '<b>Sledovať dochádzku</b>: pri udalosti pribudne tlačidlo Dochádzka.']); ?>
@@ -189,7 +190,7 @@ guide_start('prirucka', 'Kompletný popis systému pre členov, zapisovateľov a
   <h3>Kto vidí moje údaje</h3>
   <ul>
     <li>Kontakty, adresu a dátum narodenia vidíš iba ty a administrátor. Kým člen nemá účet, vidí ich aj ten, kto ho založil.</li>
-    <li>Ten, kto zapisuje dochádzku, vidí meno, družstvo a dochádzku. Kontakty nie.</li>
+    <li>Ten, kto zapisuje dochádzku, vidí meno, fotku, družstvo a dochádzku. Kontakty nie.</li>
     <li>Údaje a fotky sú v databáze šifrované.</li>
   </ul>
   <p>Tlačidlo <b>Export</b> stiahne tvoje údaje a dochádzku do Excelu, PDF alebo ZIP. V ponuke <b>Ďalšie</b> môžeš svoje osobné údaje a fotku vymazať.</p>
@@ -215,7 +216,7 @@ guide_start('prirucka', 'Kompletný popis systému pre členov, zapisovateľov a
   <table class="g-table">
     <thead><tr><th>Položka</th><th>Na čo slúži</th></tr></thead>
     <?php foreach ([
-        'Používatelia' => 'Účty, role, nové heslo, zablokovanie účtu.', 'Družstvá' => 'Zoznam družstiev a ich import.', 'Duplicity družstiev' => 'Nájde to isté družstvo zapísané viackrát a zlúči ho. Predtým sa sama urobí záloha.',
+        'Používatelia' => 'Účty, role, nové heslo, zablokovanie účtu.', 'Družstvá' => 'Zoznam družstiev, ich členovia a import.', 'Duplicity družstiev' => 'Nájde to isté družstvo zapísané viackrát a zlúči ho. Predtým sa sama urobí záloha.',
         'Ligy, Ligové ročníky, Ligové bodovanie' => 'Nastavenie ligy, pozri kapitolu 8.', 'Import histórie PDHL' => 'Jednorazové nahratie starších ročníkov z Excelu.',
         'Druhy udalostí' => 'Verejnosť udalosti a sledovanie dochádzky, pozri kapitolu 2.', 'Verdikty, Kategórie, Pohlavie, Druhy časov' => 'Základné zoznamy pre súťaže. Bežne ich netreba meniť.',
         'Aktualizácia' => 'Stiahne novú verziu systému.', 'Záloha databázy' => 'Vytvorí a stiahne zálohu.', 'História zmien' => 'Kto, kedy a čo zmenil.',

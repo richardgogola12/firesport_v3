@@ -38,7 +38,7 @@ function att_event_uids(array $ev): array
 function att_team_sql(array $ev): string
 {
     $tid = (int)$ev['team_id'];
-    return $tid ? '(p.id IN (SELECT pe.person_id FROM ' . t('person_teams') . ' pe WHERE pe.team_id=' . $tid . ') OR p.user_id IN (SELECT te.user_id FROM ' . t('team_members') . ' te WHERE te.team_id=' . $tid . '))' : '0';
+    return $tid ? 'p.id IN (SELECT pe.person_id FROM ' . t('person_teams') . ' pe WHERE pe.team_id=' . $tid . ')' : '0';
 }
 
 /** Rozsah členov, ktorých možno do dochádzky udalosti pridať */
@@ -82,7 +82,7 @@ function att_roster(array $ev): array
     $eid = (int)$ev['id'];
     $prev = att_previous($ev);
     $evTeams = '(SELECT at2.team_id FROM ' . t('attempts') . ' at2 WHERE at2.event_id=' . $eid . ')';
-    $inEv = '(p.id IN (SELECT pt2.person_id FROM ' . t('person_teams') . ' pt2 WHERE pt2.team_id IN ' . $evTeams . ') OR p.user_id IN (SELECT tm3.user_id FROM ' . t('team_members') . ' tm3 WHERE tm3.team_id IN ' . $evTeams . ') OR ' . att_team_sql($ev) . ')';
+    $inEv = '(p.id IN (SELECT pt2.person_id FROM ' . t('person_teams') . ' pt2 WHERE pt2.team_id IN ' . $evTeams . ') OR ' . att_team_sql($ev) . ')';
     $prevIn = $prev ? 'p.id IN (SELECT a3.person_id FROM ' . t('attendance') . ' a3 WHERE a3.event_id IN (' . implode(',', array_map('intval', array_column($prev, 'id'))) . '))' : '0';
     $scope = '(' . person_scope_sql(att_event_uids($ev)) . ' OR ' . att_team_sql($ev) . ')';
     $rows = q('SELECT p.id, (p.id IN (SELECT a2.person_id FROM ' . t('attendance') . ' a2 WHERE a2.event_id=' . $eid . ')) AS rec, (' . $inEv . ' OR ' . $prevIn . ') AS sug
@@ -119,7 +119,7 @@ function att_set_teams(int $pid, array $ids): void
     $allowed = array_map('intval', array_column(person_assignable_teams(), 'id'));
     if (array_diff($ids, $allowed)) json_err('Do tohto družstva nemôžeš člena zaradiť.', 403);
     if ($allowed) q('DELETE FROM ' . t('person_teams') . ' WHERE person_id=? AND team_id IN (' . implode(',', $allowed) . ')', [$pid]);
-    foreach ($ids as $tid) q('INSERT IGNORE INTO ' . t('person_teams') . ' (person_id, team_id) VALUES (?,?)', [$pid, $tid]);
+    person_add_teams($pid, $ids);
 }
 
 function attendance_api(string $action): void
@@ -138,8 +138,8 @@ function attendance_api(string $action): void
             // celé družstvo naraz do hárku (zatiaľ neoznačené)
             $ev = att_need_event(inp_int('event_id'));
             $tid = inp_int('team_id');
-            $ids = q('SELECT p.id FROM ' . t('persons') . ' p WHERE p.active=1 AND (p.id IN (SELECT person_id FROM ' . t('person_teams') . ' WHERE team_id=?) OR p.user_id IN (SELECT user_id FROM ' . t('team_members') . ' WHERE team_id=?))
-                AND ' . att_event_scope($ev) . ' LIMIT 300', [$tid, $tid])->fetchAll(PDO::FETCH_COLUMN);
+            $ids = q('SELECT p.id FROM ' . t('persons') . ' p WHERE p.active=1 AND p.id IN (SELECT person_id FROM ' . t('person_teams') . ' WHERE team_id=?)
+                AND ' . att_event_scope($ev) . ' LIMIT 300', [$tid])->fetchAll(PDO::FETCH_COLUMN);
             json_out(['ok' => true, 'data' => att_rows($ev, $ids, att_previous($ev))]);
 
         case 'att_candidates':
@@ -156,8 +156,7 @@ function attendance_api(string $action): void
             // účty, ktoré ešte nemajú kartu člena, ponúka iba administrátorovi
             $users = $admin && mb_strlen($term) >= 2 ? q('SELECT id, username, name FROM ' . t('users') . ' WHERE active=1 AND id NOT IN (SELECT user_id FROM ' . t('persons') . ' WHERE user_id IS NOT NULL)
                 AND (name' . $cl . ' OR username' . $cl . ') ORDER BY name LIMIT 10', [$like, $like])->fetchAll() : [];
-            $members = 'SELECT p.id AS pid, mt.team_id FROM ' . t('persons') . ' p JOIN ' . t('person_teams') . ' mt ON mt.person_id=p.id WHERE p.active=1 AND ' . $scope
-                . ' UNION SELECT p.id, mu.team_id FROM ' . t('persons') . ' p JOIN ' . t('team_members') . ' mu ON mu.user_id=p.user_id WHERE p.active=1 AND ' . $scope;
+            $members = 'SELECT p.id AS pid, mt.team_id FROM ' . t('persons') . ' p JOIN ' . t('person_teams') . ' mt ON mt.person_id=p.id WHERE p.active=1 AND ' . $scope;
             $teams = q('SELECT tt.id, tt.name, COUNT(DISTINCT m.pid) AS n FROM (' . $members . ') m JOIN ' . t('teams') . ' tt ON tt.id=m.team_id WHERE tt.name' . $cl . ' GROUP BY tt.id, tt.name ORDER BY tt.name LIMIT 10', [$like])->fetchAll();
             json_out(['ok' => true, 'people' => $people, 'users' => $users, 'teams' => $teams]);
 

@@ -195,11 +195,11 @@ function is_event_owner(int $eventId): bool
 
 /* ---------- Neverejné udalosti (tréningy) ----------
  * Druh udalosti s is_private=1 nie je verejný. Plný prístup: admin, autor udalosti, zapisovatelia.
- * Člen družstva (team_members alebo karta člena spárovaná s účtom) vidí udalosť, v ktorej jeho družstvo štartuje,
+ * Člen družstva (účet spárovaný s aktívnou kartou člena, ktorá je v družstve – person_teams) vidí udalosť, v ktorej jeho družstvo štartuje,
  * a udalosť, kde má sám zapísanú dochádzku. Vždy však iba pokusy svojich družstiev.
  */
 
-/** ID družstiev, ktorých je aktuálny používateľ členom (priradený účet alebo aktívna karta člena) */
+/** ID družstiev, ktorých je aktuálny používateľ členom (podľa jeho aktívnej karty člena) */
 function viewer_team_ids(): array
 {
     static $cache = [];
@@ -207,10 +207,8 @@ function viewer_team_ids(): array
     if (!$u) return [];
     $k = (int)$u['id'];
     if (!isset($cache[$k])) {
-        try { $cache[$k] = array_map('intval', q('SELECT team_id FROM ' . t('team_members') . ' WHERE user_id=?', [$k])->fetchAll(PDO::FETCH_COLUMN)); }
-        catch (Throwable $e) { $cache[$k] = []; }
-        try { $cache[$k] = array_values(array_unique(array_merge($cache[$k], array_map('intval', q('SELECT pt.team_id FROM ' . t('person_teams') . ' pt JOIN ' . t('persons') . ' p ON p.id=pt.person_id WHERE p.user_id=? AND p.active=1', [$k])->fetchAll(PDO::FETCH_COLUMN))))); }
-        catch (Throwable $e) { } // pred migráciou dochádzky
+        try { $cache[$k] = array_map('intval', q('SELECT pt.team_id FROM ' . t('person_teams') . ' pt JOIN ' . t('persons') . ' p ON p.id=pt.person_id WHERE p.user_id=? AND p.active=1', [$k])->fetchAll(PDO::FETCH_COLUMN)); }
+        catch (Throwable $e) { $cache[$k] = []; } // pred migráciou dochádzky
     }
     return $cache[$k];
 }
